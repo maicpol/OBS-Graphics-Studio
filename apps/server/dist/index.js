@@ -1,5 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import { execFile } from 'node:child_process';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -542,6 +543,64 @@ app.get('/api/hymnal/state', (_req, res) => {
 });
 app.get('/api/hymnal/files', (_req, res) => {
     res.json(hymnalService.listFiles());
+});
+app.get('/api/hymnal/browse-dirs', (req, res) => {
+    const requested = typeof req.query.path === 'string' && req.query.path.trim()
+        ? req.query.path.trim()
+        : hymnalService.getState().folderPath;
+    try {
+        const resolved = path.resolve(requested);
+        const parent = path.dirname(resolved);
+        const entries = fs.existsSync(resolved)
+            ? fs
+                .readdirSync(resolved, { withFileTypes: true })
+                .filter((d) => d.isDirectory())
+                .map((d) => ({ name: d.name, path: path.join(resolved, d.name) }))
+                .sort((a, b) => a.name.localeCompare(b.name))
+            : [];
+        const txtCount = fs.existsSync(resolved)
+            ? fs
+                .readdirSync(resolved)
+                .filter((n) => n.toLowerCase().endsWith('.txt') && n.toLowerCase() !== 'caption.txt')
+                .length
+            : 0;
+        const roots = process.platform === 'win32'
+            ? ['C:\\', 'D:\\', 'E:\\', 'F:\\', 'G:\\', 'H:\\'].filter((r) => fs.existsSync(r))
+            : ['/'];
+        res.json({ current: resolved, parent: parent !== resolved ? parent : null, dirs: entries, txtCount, roots });
+    }
+    catch (err) {
+        res.status(400).json({ error: String(err) });
+    }
+});
+app.post('/api/hymnal/browse-folder', (_req, res) => {
+    if (process.platform !== 'win32') {
+        res.status(501).json({ error: 'Native folder dialog is supported on Windows. Use the in-app folder browser.' });
+        return;
+    }
+    const psScript = [
+        'Add-Type -AssemblyName System.Windows.Forms',
+        '$dlg = New-Object System.Windows.Forms.FolderBrowserDialog',
+        '$dlg.Description = "Select folder containing hymnal lyrics (.txt files)"',
+        '$dlg.ShowNewFolderButton = $false',
+        `if (Test-Path '${hymnalService.getState().folderPath.replace(/'/g, "''")}') { $dlg.SelectedPath = '${hymnalService.getState().folderPath.replace(/'/g, "''")}' }`,
+        '$top = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }',
+        'if ($dlg.ShowDialog($top) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }',
+        '$top.Dispose()',
+    ].join('; ');
+    execFile('powershell.exe', ['-NoProfile', '-STA', '-Command', psScript], { timeout: 120000 }, (err, stdout) => {
+        if (err) {
+            res.status(500).json({ error: err.message });
+            return;
+        }
+        const selected = stdout.trim();
+        if (!selected) {
+            res.json({ cancelled: true });
+            return;
+        }
+        const nextState = hymnalService.control('setConfig', { folderPath: selected });
+        res.json({ cancelled: false, folderPath: selected, state: nextState, files: hymnalService.listFiles() });
+    });
 });
 app.post('/api/hymnal/control', (req, res) => {
     const { action, ...rest } = req.body ?? {};

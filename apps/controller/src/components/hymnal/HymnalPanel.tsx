@@ -19,6 +19,43 @@ export const HymnalPanel: React.FC = () => {
   const [search, setSearch] = useState('');
   const [folderDraft, setFolderDraft] = useState('');
   const [loadingFiles, setLoadingFiles] = useState(false);
+  const [browsingNative, setBrowsingNative] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerData, setPickerData] = useState<{
+    current: string;
+    parent: string | null;
+    dirs: Array<{ name: string; path: string }>;
+    txtCount: number;
+    roots: string[];
+  } | null>(null);
+
+  const openDirPicker = async (targetPath?: string) => {
+    setPickerOpen(true);
+    const qs = targetPath ? `?path=${encodeURIComponent(targetPath)}` : '';
+    const res = await fetch(`/api/hymnal/browse-dirs${qs}`);
+    if (res.ok) setPickerData(await res.json());
+  };
+
+  const handleNativeBrowse = async () => {
+    setBrowsingNative(true);
+    try {
+      const res = await fetch('/api/hymnal/browse-folder', { method: 'POST' });
+      if (res.status === 501) {
+        await openDirPicker(folderDraft || state?.folderPath);
+        return;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        if (!data.cancelled && data.folderPath) {
+          setFolderDraft(data.folderPath);
+          if (data.state) setState(data.state);
+          if (data.files) setFiles(data.files);
+        }
+      }
+    } finally {
+      setBrowsingNative(false);
+    }
+  };
 
   const sendControl = (action: string, payload: Record<string, unknown> = {}) => {
     getStudioSocket().emit('hymnal:control', { action, ...payload });
@@ -315,6 +352,21 @@ export const HymnalPanel: React.FC = () => {
               onChange={(e) => setFolderDraft(e.target.value)}
               className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1.5 text-[11px] font-mono text-white"
             />
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                onClick={handleNativeBrowse}
+                disabled={browsingNative}
+                className="py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold"
+              >
+                {browsingNative ? 'Opening...' : 'Browse…'}
+              </button>
+              <button
+                onClick={() => openDirPicker(folderDraft || state.folderPath)}
+                className="py-1.5 rounded bg-[#161e2e] hover:bg-[#1e293d] border border-[#283652] text-slate-200 font-semibold"
+              >
+                Folder Tree
+              </button>
+            </div>
             <button
               onClick={async () => {
                 sendControl('setConfig', { folderPath: folderDraft });
@@ -438,6 +490,87 @@ export const HymnalPanel: React.FC = () => {
           </div>
         </div>
       </div>
+      {pickerOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-[#101622] border border-[#283652] rounded-xl shadow-2xl flex flex-col max-h-[80vh]">
+            <div className="p-3 border-b border-[#1f2b42] flex items-center justify-between">
+              <span className="text-sm font-bold text-white">Choose Hymnal Lyrics Folder</span>
+              <button
+                onClick={() => setPickerOpen(false)}
+                className="text-xs px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200"
+              >
+                Close
+              </button>
+            </div>
+            {pickerData && (
+              <>
+                <div className="p-3 space-y-2 border-b border-[#1f2b42]">
+                  <div className="flex flex-wrap gap-1">
+                    {pickerData.roots.map((r) => (
+                      <button
+                        key={r}
+                        onClick={() => openDirPicker(r)}
+                        className="px-2 py-1 rounded bg-[#161e2e] hover:bg-blue-600/30 border border-[#283652] text-[11px] font-mono text-blue-300"
+                      >
+                        {r}
+                      </button>
+                    ))}
+                    {pickerData.parent && (
+                      <button
+                        onClick={() => openDirPicker(pickerData.parent!)}
+                        className="px-2 py-1 rounded bg-[#161e2e] hover:bg-[#1e293d] border border-[#283652] text-[11px] text-slate-200"
+                      >
+                        ↑ Up One Level
+                      </button>
+                    )}
+                  </div>
+                  <div className="font-mono text-[11px] text-slate-300 truncate" title={pickerData.current}>
+                    {pickerData.current}
+                  </div>
+                  <div className="text-[10px] text-amber-300">
+                    {pickerData.txtCount} `.txt` hymn file(s) found in this folder
+                  </div>
+                </div>
+                <div className="flex-1 overflow-y-auto p-2 space-y-1">
+                  {pickerData.dirs.length === 0 ? (
+                    <div className="text-xs text-slate-500 text-center py-6">No subfolders</div>
+                  ) : (
+                    pickerData.dirs.map((d) => (
+                      <button
+                        key={d.path}
+                        onClick={() => openDirPicker(d.path)}
+                        className="w-full text-left px-3 py-2 rounded-lg bg-[#161e2e] hover:bg-blue-600/20 border border-transparent hover:border-blue-500/40 text-xs text-slate-200 flex items-center gap-2"
+                      >
+                        <FolderOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        <span className="truncate">{d.name}</span>
+                      </button>
+                    ))
+                  )}
+                </div>
+                <div className="p-3 border-t border-[#1f2b42] flex justify-end gap-2">
+                  <button
+                    onClick={() => setPickerOpen(false)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => {
+                      setFolderDraft(pickerData.current);
+                      sendControl('setConfig', { folderPath: pickerData.current });
+                      setPickerOpen(false);
+                      setTimeout(refreshFiles, 300);
+                    }}
+                    className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white"
+                  >
+                    Select This Folder
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -385,6 +385,19 @@ const ObsFramePreview: React.FC<{
   );
 };
 
+const LiveBroadcastClock: React.FC = () => {
+  const [label, setLabel] = useState(() =>
+    new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  );
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setLabel(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    }, 10000);
+    return () => window.clearInterval(id);
+  }, []);
+  return <>{label}</>;
+};
+
 const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLifecycleState }> = ({
   data,
   lifecycle,
@@ -404,6 +417,239 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
     data.titleFontFamily ||
     (data.layoutVariant === 'minimal' ? 'Georgia, serif' : 'Inter, system-ui, sans-serif');
   const subtitleFont = data.subtitleFontFamily || titleFont;
+
+  // TV Broadcast Slanted Designs (matching reference broadcast banners)
+  if (
+    data.layoutVariant === 'tv-headline' ||
+    data.layoutVariant === 'tv-live-ticker' ||
+    data.layoutVariant === 'tv-channel-split'
+  ) {
+    const skew = data.skewAngle ?? -24;
+    const metallicBg = `linear-gradient(135deg, ${accent} 0%, ${bg} 34%, ${data.secondaryColor || '#02121a'} 68%, ${accent} 100%)`;
+    const glossyOverlay =
+      'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.04) 48%, rgba(0,0,0,0.28) 100%)';
+
+    if (data.layoutVariant === 'tv-channel-split') {
+      return (
+        <div className="relative w-full h-full flex items-center px-6 overflow-visible">
+          <div
+            className="relative w-full h-[78%] flex items-stretch overflow-hidden rounded-lg"
+            style={{
+              background: metallicBg,
+              transform: `skewX(${skew}deg)`,
+              boxShadow: '0 14px 36px rgba(0,0,0,0.5)',
+            }}
+          >
+            {/* Glossy sheen */}
+            <div className="pointer-events-none absolute inset-0" style={{ background: glossyOverlay }} />
+
+            {/* Left Channel label */}
+            <div className="relative z-10 w-[26%] flex items-center justify-center px-4">
+              <span
+                className="font-bold uppercase tracking-wider truncate"
+                style={{
+                  transform: `skewX(${-skew}deg)`,
+                  color: '#ffffff',
+                  fontFamily: subtitleFont,
+                  fontSize: `${Math.max(18, Math.round((data.subtitleFontSize ?? 28) * 1.15))}px`,
+                }}
+              >
+                {data.channelLabel || 'CHANNEL'}
+              </span>
+            </div>
+
+            {/* Right elevated white headline strip */}
+            <div
+              className="relative z-10 flex-1 mr-4 mb-2 rounded-md flex items-center justify-center px-8 shadow-md"
+              style={{
+                background: 'linear-gradient(180deg, #ffffff 0%, #eef2f6 100%)',
+                textAlign: effectiveAlign,
+              }}
+            >
+              <span
+                className="truncate w-full"
+                style={{
+                  transform: `skewX(${-skew}deg)`,
+                  color: textCol === '#ffffff' ? '#0f172a' : textCol,
+                  fontFamily: titleFont,
+                  fontSize: `${data.titleFontSize ?? 40}px`,
+                  fontWeight: data.titleFontWeight ?? 800,
+                  fontStyle: data.titleFontStyle ?? 'normal',
+                  textTransform: data.titleTextTransform ?? 'uppercase',
+                  letterSpacing: `${data.titleLetterSpacing ?? 1.2}px`,
+                }}
+              >
+                {data.mainTitle || 'HEADLINE TEXT HERE'}
+              </span>
+            </div>
+
+            {showLightSweep && (
+              <div
+                className="pointer-events-none absolute inset-y-0 w-36"
+                style={{
+                  background:
+                    'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
+                  animation: 'ogsLightSweep 4.5s ease-in-out infinite',
+                }}
+              />
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // tv-headline & tv-live-ticker
+    const isLiveTicker = data.layoutVariant === 'tv-live-ticker';
+    return (
+      <div className="relative w-full h-full flex flex-col justify-center px-6 overflow-visible">
+        <div className="relative w-full">
+          {/* Floating white LIVE badge (top-right) */}
+          {(isLiveTicker || data.showLiveBadge) && data.showLiveBadge !== false && (
+            <div
+              className="absolute -top-6 right-12 z-20 px-6 py-1 rounded-sm shadow-lg"
+              style={{
+                background: 'linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%)',
+                transform: `skewX(${skew}deg)`,
+              }}
+            >
+              <span
+                className="inline-block font-extrabold tracking-widest uppercase"
+                style={{
+                  transform: `skewX(${-skew}deg)`,
+                  color: '#0f172a',
+                  fontSize: '18px',
+                  fontFamily: subtitleFont,
+                }}
+              >
+                {data.liveBadgeText || 'LIVE'}
+              </span>
+            </div>
+          )}
+
+          {/* Main slanted metallic headline bar */}
+          <div
+            className="relative w-full h-[88px] flex items-center justify-center px-12 rounded-lg overflow-hidden"
+            style={{
+              background: metallicBg,
+              transform: `skewX(${skew}deg)`,
+              boxShadow: '0 14px 36px rgba(0,0,0,0.52)',
+            }}
+          >
+            <div className="pointer-events-none absolute inset-0" style={{ background: glossyOverlay }} />
+            <div
+              className="relative z-10 w-full flex items-center gap-5"
+              style={{ transform: `skewX(${-skew}deg)` }}
+            >
+              {data.showLogo && data.logoUrl && (
+                <ThemedLogo
+                  src={data.logoUrl}
+                  alt="Logo"
+                  mode={data.logoColorMode ?? 'tint-white'}
+                  tintColor={
+                    data.logoColorMode === 'tint-text'
+                      ? textCol
+                      : data.logoColorMode === 'tint-primary'
+                        ? bg
+                        : accent
+                  }
+                  glowEnabled={Boolean(data.logoGlowEnabled)}
+                  glowColor={data.logoGlowColor || accent}
+                  glowIntensity={data.logoGlowIntensity ?? 12}
+                  shadowEnabled={Boolean(data.logoShadowEnabled)}
+                  shadowColor={data.logoShadowColor || 'rgba(0,0,0,0.65)'}
+                  shadowBlur={data.logoShadowBlur ?? 10}
+                  shadowOffsetX={data.logoShadowOffsetX ?? 0}
+                  shadowOffsetY={data.logoShadowOffsetY ?? 4}
+                  className="w-14 h-14 shrink-0"
+                />
+              )}
+              <span
+                className="flex-1 truncate"
+                style={{
+                  textAlign: effectiveAlign,
+                  color: textCol,
+                  fontFamily: titleFont,
+                  fontSize: `${data.titleFontSize ?? 42}px`,
+                  fontWeight: data.titleFontWeight ?? 700,
+                  fontStyle: data.titleFontStyle ?? 'normal',
+                  textTransform: data.titleTextTransform ?? 'uppercase',
+                  letterSpacing: `${data.titleLetterSpacing ?? 1.5}px`,
+                  textShadow: '0 2px 10px rgba(0,0,0,0.45)',
+                }}
+              >
+                {data.mainTitle || 'HEADLINE TEXT HERE'}
+              </span>
+            </div>
+
+            {showLightSweep && (
+              <div
+                className="pointer-events-none absolute inset-y-0 w-36"
+                style={{
+                  background:
+                    'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
+                  animation: 'ogsLightSweep 4.5s ease-in-out infinite',
+                }}
+              />
+            )}
+          </div>
+
+          {/* Bottom live clock chip + white ticker subtitle strip */}
+          {isLiveTicker && (data.showClock || data.subtitle) && (
+            <div className="relative z-10 flex items-stretch mt-1 ml-1 max-w-[78%]">
+              {data.showClock && (
+                <div
+                  className="px-5 py-1.5 flex items-center justify-center shrink-0 rounded-bl-sm"
+                  style={{
+                    backgroundColor: bg,
+                    transform: `skewX(${skew}deg)`,
+                    boxShadow: '0 6px 16px rgba(0,0,0,0.4)',
+                  }}
+                >
+                  <span
+                    className="font-bold tracking-wider whitespace-nowrap"
+                    style={{
+                      transform: `skewX(${-skew}deg)`,
+                      color: '#f8fafc',
+                      fontSize: '18px',
+                      fontFamily: subtitleFont,
+                    }}
+                  >
+                    <LiveBroadcastClock />
+                  </span>
+                </div>
+              )}
+              {data.subtitle && (
+                <div
+                  className="flex-1 px-7 py-1.5 flex items-center rounded-br-sm overflow-hidden"
+                  style={{
+                    background: 'linear-gradient(180deg, #ffffff 0%, #e5e7eb 100%)',
+                    transform: `skewX(${skew}deg)`,
+                    boxShadow: '0 6px 16px rgba(0,0,0,0.35)',
+                  }}
+                >
+                  <span
+                    className="truncate w-full font-medium"
+                    style={{
+                      transform: `skewX(${-skew}deg)`,
+                      color: '#0f172a',
+                      fontSize: `${data.subtitleFontSize ?? 20}px`,
+                      fontWeight: data.subtitleFontWeight ?? 600,
+                      fontStyle: data.subtitleFontStyle ?? 'normal',
+                      fontFamily: subtitleFont,
+                      textTransform: data.subtitleTextTransform ?? 'none',
+                      letterSpacing: `${data.subtitleLetterSpacing ?? 0}px`,
+                    }}
+                  >
+                    {data.subtitle}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

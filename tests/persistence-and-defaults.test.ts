@@ -36,7 +36,7 @@ describe('Program Presets & Templates', () => {
   });
 
   it('includes all 10 editable Lower Third templates', () => {
-    expect(LOWER_THIRD_TEMPLATES.length).toBe(10);
+    expect(LOWER_THIRD_TEMPLATES.length).toBeGreaterThanOrEqual(13);
     expect(STARTER_TEMPLATES.length).toBeGreaterThanOrEqual(13);
   });
 });

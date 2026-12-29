@@ -50,10 +50,10 @@ export const LowerThirdDesigner: React.FC = () => {
       visible: lowerThirds.length === 0,
       locked: false,
       zIndex: 20 + lowerThirds.length,
-      x: 96,
-      y: 840,
-      width: 820,
-      height: 150,
+      x: tpl.data.layoutVariant.startsWith('tv-') ? 320 : 96,
+      y: tpl.data.layoutVariant.startsWith('tv-') ? 825 : 840,
+      width: tpl.data.layoutVariant.startsWith('tv-') ? 1280 : 820,
+      height: tpl.data.layoutVariant.startsWith('tv-') ? 180 : 150,
       rotation: 0,
       scaleX: 1,
       scaleY: 1,
@@ -393,7 +393,7 @@ export const LowerThirdDesigner: React.FC = () => {
                     }
                     className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1.5 text-slate-100"
                   >
-                    {['classic', 'modern', 'minimal', 'split', 'card', 'ribbon'].map((v) => (
+                    {['classic', 'modern', 'minimal', 'split', 'card', 'ribbon', 'tv-headline', 'tv-live-ticker', 'tv-channel-split'].map((v) => (
                       <option key={v} value={v}>
                         {v}
                       </option>
@@ -430,6 +430,101 @@ export const LowerThirdDesigner: React.FC = () => {
                   })}
                 </div>
               </div>
+
+              {/* TV Broadcast Options */}
+              {activeLT.lowerThird.layoutVariant.startsWith('tv-') && (
+                <div className="p-2.5 rounded-lg bg-[#0b101b] border border-cyan-500/35 space-y-2">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                    TV Broadcast Controls
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-200">
+                      <input
+                        type="checkbox"
+                        checked={activeLT.lowerThird.showLiveBadge ?? activeLT.lowerThird.layoutVariant === 'tv-live-ticker'}
+                        onChange={(e) =>
+                          updateElement(activeLT.id, {
+                            lowerThird: {
+                              ...activeLT.lowerThird!,
+                              showLiveBadge: e.target.checked,
+                            },
+                          })
+                        }
+                        className="accent-cyan-500"
+                      />
+                      LIVE Badge
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-200">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(activeLT.lowerThird.showClock)}
+                        onChange={(e) =>
+                          updateElement(activeLT.id, {
+                            lowerThird: {
+                              ...activeLT.lowerThird!,
+                              showClock: e.target.checked,
+                            },
+                          })
+                        }
+                        className="accent-cyan-500"
+                      />
+                      Live Clock
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] text-slate-400 mb-0.5">Badge Text</label>
+                      <input
+                        value={activeLT.lowerThird.liveBadgeText ?? 'LIVE'}
+                        onChange={(e) =>
+                          updateElement(activeLT.id, {
+                            lowerThird: {
+                              ...activeLT.lowerThird!,
+                              liveBadgeText: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-[10px] text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-slate-400 mb-0.5">Channel Label</label>
+                      <input
+                        value={activeLT.lowerThird.channelLabel ?? 'CHANNEL'}
+                        onChange={(e) =>
+                          updateElement(activeLT.id, {
+                            lowerThird: {
+                              ...activeLT.lowerThird!,
+                              channelLabel: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-[10px] text-white"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      Slant Angle ({activeLT.lowerThird.skewAngle ?? -24}°)
+                    </label>
+                    <input
+                      type="range"
+                      min={-36}
+                      max={0}
+                      value={activeLT.lowerThird.skewAngle ?? -24}
+                      onChange={(e) =>
+                        updateElement(activeLT.id, {
+                          lowerThird: {
+                            ...activeLT.lowerThird!,
+                            skewAngle: Number(e.target.value),
+                          },
+                        })
+                      }
+                      className="w-full accent-cyan-500"
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Full Font Customization */}
               <div className="p-2.5 rounded-lg bg-[#0b101b] border border-[#1f2b42] space-y-2">
@@ -910,7 +1005,7 @@ export const LowerThirdDesigner: React.FC = () => {
         {/* Column 3: 10 Starter Templates */}
         <div className="lg:col-span-4 bg-[#101622] border border-[#1f2b42] rounded-xl p-3 overflow-y-auto">
           <div className="text-xs font-bold text-white mb-2">
-            10 Starter Templates (Click to Add Entry)
+            13 Broadcast Templates (Click to Add)
           </div>
           <div className="grid grid-cols-2 gap-2">
             {LOWER_THIRD_TEMPLATES.map((tpl) => (

@@ -131,7 +131,12 @@ export interface LowerThirdData {
     logoShadowOffsetX?: number;
     logoShadowOffsetY?: number;
     showLogo: boolean;
-    layoutVariant: 'classic' | 'modern' | 'minimal' | 'split' | 'card' | 'ribbon';
+    layoutVariant: 'classic' | 'modern' | 'minimal' | 'split' | 'card' | 'ribbon' | 'tv-headline' | 'tv-live-ticker' | 'tv-channel-split';
+    showLiveBadge?: boolean;
+    liveBadgeText?: string;
+    showClock?: boolean;
+    channelLabel?: string;
+    skewAngle?: number;
     componentOrder?: 'bar-title-sub' | 'logo-bar-title' | 'accent-bar-text';
     staggerDelay?: number;
     autoShowEnabled?: boolean;

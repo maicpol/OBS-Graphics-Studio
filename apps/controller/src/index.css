@@ -64,3 +64,50 @@ html.ogs-output-mode {
     opacity: 0;
   }
 }
+
+/* === Cinematic Multi-Stage Lower-Third Section Choreography === */
+@keyframes ogsCineSlideInL {
+  0% { opacity: 0; transform: translate3d(-90px, 0, 0); clip-path: inset(0 100% 0 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); clip-path: inset(0 0% 0 0); }
+}
+@keyframes ogsCineSlideOutL {
+  0% { opacity: 1; transform: translate3d(0, 0, 0); clip-path: inset(0 0% 0 0); }
+  100% { opacity: 0; transform: translate3d(-70px, 0, 0); clip-path: inset(0 100% 0 0); }
+}
+@keyframes ogsCineTextIn {
+  0% { opacity: 0; transform: translate3d(-28px, 6px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes ogsCineTextOut {
+  0% { opacity: 1; transform: translate3d(0, 0, 0); }
+  100% { opacity: 0; transform: translate3d(26px, -4px, 0); }
+}
+@keyframes ogsCineDropIn {
+  0% { opacity: 0; transform: translate3d(0, -18px, 0) scale(0.92); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes ogsCineDropOut {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.9); }
+}
+@keyframes ogsCineRiseIn {
+  0% { opacity: 0; transform: translate3d(-18px, 16px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes ogsCineRiseOut {
+  0% { opacity: 1; transform: translate3d(0, 0, 0); }
+  100% { opacity: 0; transform: translate3d(-18px, 14px, 0); }
+}
+@keyframes ogsCineBadgePop {
+  0% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.75); }
+  65% { opacity: 1; transform: translate3d(0, 2px, 0) scale(1.06); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes ogsCineLogoIn {
+  0% { opacity: 0; transform: scale(0.65) rotate(-8deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+@keyframes ogsCineLogoOut {
+  0% { opacity: 1; transform: scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: scale(0.7) rotate(6deg); }
+}

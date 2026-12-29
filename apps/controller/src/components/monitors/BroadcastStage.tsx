@@ -398,6 +398,30 @@ const LiveBroadcastClock: React.FC = () => {
   return <>{label}</>;
 };
 
+function cineStyle(
+  lifecycle: AnimationLifecycleState,
+  inAnim: string,
+  outAnim: string,
+  inDelay: number,
+  outDelay: number,
+  dur = 0.52,
+  outDur = 0.38
+): React.CSSProperties {
+  if (lifecycle === 'ENTERING') {
+    return {
+      animation: `${inAnim} ${dur}s cubic-bezier(0.16, 1, 0.3, 1) ${inDelay}s both`,
+      willChange: 'transform, opacity, clip-path',
+    };
+  }
+  if (lifecycle === 'EXITING') {
+    return {
+      animation: `${outAnim} ${outDur}s cubic-bezier(0.7, 0, 0.84, 0) ${outDelay}s both`,
+      willChange: 'transform, opacity, clip-path',
+    };
+  }
+  return {};
+}
+
 const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLifecycleState }> = ({
   data,
   lifecycle,
@@ -407,6 +431,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
   const bg = data.backgroundColor || 'rgba(15, 23, 42, 0.92)';
   const textCol = data.textColor || '#ffffff';
   const subCol = data.subtitleColor || '#cbd5e1';
+  const step = Math.max(0.05, data.staggerDelay ?? 0.09);
 
   const pos = data.position ?? 'bottom-left';
   const isRight = pos === 'bottom-right';
@@ -418,7 +443,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
     (data.layoutVariant === 'minimal' ? 'Georgia, serif' : 'Inter, system-ui, sans-serif');
   const subtitleFont = data.subtitleFontFamily || titleFont;
 
-  // TV Broadcast Slanted Designs (matching reference broadcast banners)
+  // TV Broadcast Slanted Designs with Cinematic Multi-Stage Staggered Sections
   if (
     data.layoutVariant === 'tv-headline' ||
     data.layoutVariant === 'tv-live-ticker' ||
@@ -432,19 +457,23 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
     if (data.layoutVariant === 'tv-channel-split') {
       return (
         <div className="relative w-full h-full flex items-center px-6 overflow-visible">
+          {/* Base metallic chassis enters FIRST, exits LAST */}
           <div
             className="relative w-full h-[78%] flex items-stretch overflow-hidden rounded-lg"
             style={{
               background: metallicBg,
               transform: `skewX(${skew}deg)`,
               boxShadow: '0 14px 36px rgba(0,0,0,0.5)',
+              ...cineStyle(lifecycle, 'ogsCineSlideInL', 'ogsCineSlideOutL', 0, step * 2.5, 0.56, 0.36),
             }}
           >
-            {/* Glossy sheen */}
             <div className="pointer-events-none absolute inset-0" style={{ background: glossyOverlay }} />
 
-            {/* Left Channel label */}
-            <div className="relative z-10 w-[26%] flex items-center justify-center px-4">
+            {/* Channel badge enters 2nd */}
+            <div
+              className="relative z-10 w-[26%] flex items-center justify-center px-4"
+              style={cineStyle(lifecycle, 'ogsCineTextIn', 'ogsCineTextOut', step * 1.4, step * 1.5, 0.48, 0.3)}
+            >
               <span
                 className="font-bold uppercase tracking-wider truncate"
                 style={{
@@ -458,12 +487,13 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
               </span>
             </div>
 
-            {/* Right elevated white headline strip */}
+            {/* White headline panel wipes in 3rd, exits 1st */}
             <div
               className="relative z-10 flex-1 mr-4 mb-2 rounded-md flex items-center justify-center px-8 shadow-md"
               style={{
                 background: 'linear-gradient(180deg, #ffffff 0%, #eef2f6 100%)',
                 textAlign: effectiveAlign,
+                ...cineStyle(lifecycle, 'ogsCineSlideInL', 'ogsCineSlideOutL', step * 2.2, 0, 0.54, 0.32),
               }}
             >
               <span
@@ -477,6 +507,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
                   fontStyle: data.titleFontStyle ?? 'normal',
                   textTransform: data.titleTextTransform ?? 'uppercase',
                   letterSpacing: `${data.titleLetterSpacing ?? 1.2}px`,
+                  ...cineStyle(lifecycle, 'ogsCineTextIn', 'ogsCineTextOut', step * 3.1, 0, 0.45, 0.25),
                 }}
               >
                 {data.mainTitle || 'HEADLINE TEXT HERE'}
@@ -498,18 +529,18 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
       );
     }
 
-    // tv-headline & tv-live-ticker
     const isLiveTicker = data.layoutVariant === 'tv-live-ticker';
     return (
       <div className="relative w-full h-full flex flex-col justify-center px-6 overflow-visible">
         <div className="relative w-full">
-          {/* Floating white LIVE badge (top-right) */}
+          {/* LIVE badge pops in LAST (top-right), exits FIRST */}
           {(isLiveTicker || data.showLiveBadge) && data.showLiveBadge !== false && (
             <div
               className="absolute -top-6 right-12 z-20 px-6 py-1 rounded-sm shadow-lg"
               style={{
                 background: 'linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%)',
                 transform: `skewX(${skew}deg)`,
+                ...cineStyle(lifecycle, 'ogsCineDropIn', 'ogsCineDropOut', step * 4.2, 0, 0.42, 0.24),
               }}
             >
               <span
@@ -526,13 +557,14 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
             </div>
           )}
 
-          {/* Main slanted metallic headline bar */}
+          {/* Main metallic bar wipes in 1st, exits LAST */}
           <div
             className="relative w-full h-[88px] flex items-center justify-center px-12 rounded-lg overflow-hidden"
             style={{
               background: metallicBg,
               transform: `skewX(${skew}deg)`,
               boxShadow: '0 14px 36px rgba(0,0,0,0.52)',
+              ...cineStyle(lifecycle, 'ogsCineSlideInL', 'ogsCineSlideOutL', 0, step * 2.6, 0.58, 0.36),
             }}
           >
             <div className="pointer-events-none absolute inset-0" style={{ background: glossyOverlay }} />
@@ -541,27 +573,31 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
               style={{ transform: `skewX(${-skew}deg)` }}
             >
               {data.showLogo && data.logoUrl && (
-                <ThemedLogo
-                  src={data.logoUrl}
-                  alt="Logo"
-                  mode={data.logoColorMode ?? 'tint-white'}
-                  tintColor={
-                    data.logoColorMode === 'tint-text'
-                      ? textCol
-                      : data.logoColorMode === 'tint-primary'
-                        ? bg
-                        : accent
-                  }
-                  glowEnabled={Boolean(data.logoGlowEnabled)}
-                  glowColor={data.logoGlowColor || accent}
-                  glowIntensity={data.logoGlowIntensity ?? 12}
-                  shadowEnabled={Boolean(data.logoShadowEnabled)}
-                  shadowColor={data.logoShadowColor || 'rgba(0,0,0,0.65)'}
-                  shadowBlur={data.logoShadowBlur ?? 10}
-                  shadowOffsetX={data.logoShadowOffsetX ?? 0}
-                  shadowOffsetY={data.logoShadowOffsetY ?? 4}
-                  className="w-14 h-14 shrink-0"
-                />
+                <div
+                  style={cineStyle(lifecycle, 'ogsCineLogoIn', 'ogsCineLogoOut', step * 1.4, step * 1.8, 0.48, 0.28)}
+                >
+                  <ThemedLogo
+                    src={data.logoUrl}
+                    alt="Logo"
+                    mode={data.logoColorMode ?? 'tint-white'}
+                    tintColor={
+                      data.logoColorMode === 'tint-text'
+                        ? textCol
+                        : data.logoColorMode === 'tint-primary'
+                          ? bg
+                          : accent
+                    }
+                    glowEnabled={Boolean(data.logoGlowEnabled)}
+                    glowColor={data.logoGlowColor || accent}
+                    glowIntensity={data.logoGlowIntensity ?? 12}
+                    shadowEnabled={Boolean(data.logoShadowEnabled)}
+                    shadowColor={data.logoShadowColor || 'rgba(0,0,0,0.65)'}
+                    shadowBlur={data.logoShadowBlur ?? 10}
+                    shadowOffsetX={data.logoShadowOffsetX ?? 0}
+                    shadowOffsetY={data.logoShadowOffsetY ?? 4}
+                    className="w-14 h-14 shrink-0"
+                  />
+                </div>
               )}
               <span
                 className="flex-1 truncate"
@@ -575,6 +611,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
                   textTransform: data.titleTextTransform ?? 'uppercase',
                   letterSpacing: `${data.titleLetterSpacing ?? 1.5}px`,
                   textShadow: '0 2px 10px rgba(0,0,0,0.45)',
+                  ...cineStyle(lifecycle, 'ogsCineTextIn', 'ogsCineTextOut', step * 2.1, step * 1.2, 0.52, 0.28),
                 }}
               >
                 {data.mainTitle || 'HEADLINE TEXT HERE'}
@@ -593,7 +630,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
             )}
           </div>
 
-          {/* Bottom live clock chip + white ticker subtitle strip */}
+          {/* Clock + white ticker strip rise in independently after headline */}
           {isLiveTicker && (data.showClock || data.subtitle) && (
             <div className="relative z-10 flex items-stretch mt-1 ml-1 max-w-[78%]">
               {data.showClock && (
@@ -603,6 +640,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
                     backgroundColor: bg,
                     transform: `skewX(${skew}deg)`,
                     boxShadow: '0 6px 16px rgba(0,0,0,0.4)',
+                    ...cineStyle(lifecycle, 'ogsCineRiseIn', 'ogsCineRiseOut', step * 3.1, step * 0.7, 0.44, 0.26),
                   }}
                 >
                   <span
@@ -625,6 +663,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
                     background: 'linear-gradient(180deg, #ffffff 0%, #e5e7eb 100%)',
                     transform: `skewX(${skew}deg)`,
                     boxShadow: '0 6px 16px rgba(0,0,0,0.35)',
+                    ...cineStyle(lifecycle, 'ogsCineSlideInL', 'ogsCineSlideOutL', step * 3.5, step * 0.4, 0.52, 0.26),
                   }}
                 >
                   <span
@@ -651,6 +690,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
     );
   }
 
+  // Standard lower-third variants with cinematic per-section staggered choreography
   return (
     <div
       className={`relative w-full h-full flex items-stretch overflow-hidden ${
@@ -676,9 +716,10 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
               ? '1px solid rgba(255,255,255,0.12)'
               : '1px solid rgba(255,255,255,0.08)',
         borderBottom: isCenter ? `4px solid ${accent}` : undefined,
+        ...cineStyle(lifecycle, 'ogsCineSlideInL', 'ogsCineSlideOutL', 0, step * 2.4, 0.52, 0.34),
       }}
     >
-      {/* Accent bar (left/right for edge-aligned lower thirds; bottom strip for centered) */}
+      {/* Accent bar enters first */}
       {!isCenter && (
         <div
           className="shrink-0"
@@ -689,7 +730,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
         />
       )}
 
-      {/* Optional logo */}
+      {/* Logo scales/rotates in 2nd */}
       {data.showLogo && (
         <div
           className="shrink-0 flex items-center justify-center px-4"
@@ -697,6 +738,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
             backgroundColor: 'rgba(0,0,0,0.18)',
             borderRight: !isRight ? '1px solid rgba(255,255,255,0.08)' : undefined,
             borderLeft: isRight ? '1px solid rgba(255,255,255,0.08)' : undefined,
+            ...cineStyle(lifecycle, 'ogsCineLogoIn', 'ogsCineLogoOut', step * 1.1, step * 1.7, 0.48, 0.28),
           }}
         >
           {data.logoUrl ? (
@@ -736,7 +778,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
         </div>
       )}
 
-      {/* Text block */}
+      {/* Text block staggered: Event label -> Main Title -> Subtitle */}
       <div
         className="flex-1 flex flex-col justify-center px-7 py-3 min-w-0"
         style={{ textAlign: effectiveAlign }}
@@ -744,7 +786,11 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
         {data.eventTitle && data.layoutVariant !== 'minimal' && (
           <div
             className="uppercase tracking-[0.18em] font-semibold mb-1 truncate"
-            style={{ fontSize: '15px', color: accent }}
+            style={{
+              fontSize: '15px',
+              color: accent,
+              ...cineStyle(lifecycle, 'ogsCineTextIn', 'ogsCineTextOut', step * 1.4, step * 1.4, 0.42, 0.25),
+            }}
           >
             {data.eventTitle}
           </div>
@@ -759,6 +805,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
             textTransform: data.titleTextTransform ?? 'none',
             letterSpacing: `${data.titleLetterSpacing ?? 0}px`,
             color: textCol,
+            ...cineStyle(lifecycle, 'ogsCineTextIn', 'ogsCineTextOut', step * 2.1, step * 0.9, 0.5, 0.26),
           }}
         >
           {data.mainTitle || data.speakerName || 'Title'}
@@ -773,13 +820,13 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
             textTransform: data.subtitleTextTransform ?? 'none',
             letterSpacing: `${data.subtitleLetterSpacing ?? 0}px`,
             color: subCol,
+            ...cineStyle(lifecycle, 'ogsCineRiseIn', 'ogsCineRiseOut', step * 3.0, step * 0.2, 0.48, 0.24),
           }}
         >
           {data.subtitle || data.speakerDesignation || ''}
         </div>
       </div>
 
-      {/* Subtle light sweep overlay during SHOW animation */}
       {showLightSweep && (
         <div
           className="pointer-events-none absolute inset-y-0 w-36"
@@ -889,6 +936,8 @@ const StageItem: React.FC<StageItemProps> = ({
         ],
         { duration: durMs, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
       );
+    } else if (lifecycle === 'ENTERING' && element.type === 'lower_third') {
+      activeWebAnim.current = node.animate([{ opacity: 1 }, { opacity: 1 }], { duration: 900, fill: 'both' });
     } else if (lifecycle === 'ENTERING' && element.animation.entrance.enabled) {
       const compiled = compileEntranceAnimation(element.animation.entrance);
       activeWebAnim.current = node.animate(compiled.keyframes, compiled.options);
@@ -915,6 +964,8 @@ const StageItem: React.FC<StageItemProps> = ({
         ],
         { duration: durMs, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
       );
+    } else if (lifecycle === 'EXITING' && element.type === 'lower_third') {
+      activeWebAnim.current = node.animate([{ opacity: 1 }, { opacity: 1 }], { duration: 750, fill: 'forwards' });
     } else if (lifecycle === 'EXITING' && element.animation.exit.enabled) {
       const compiled = compileExitAnimation(element.animation.exit);
       activeWebAnim.current = node.animate(compiled.keyframes, compiled.options);

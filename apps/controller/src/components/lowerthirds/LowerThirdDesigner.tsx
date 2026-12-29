@@ -912,6 +912,34 @@ export const LowerThirdDesigner: React.FC = () => {
                 </div>
               </div>
 
+              {/* Cinematic Section Stagger Timing */}
+              <div className="p-2.5 rounded-lg bg-[#0b101b] border border-purple-500/30 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-purple-300">
+                    Cinematic Section Stagger
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-300">
+                    {((activeLT.lowerThird.staggerDelay ?? 0.09) * 1000).toFixed(0)}ms / section
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.05}
+                  max={0.28}
+                  step={0.01}
+                  value={activeLT.lowerThird.staggerDelay ?? 0.09}
+                  onChange={(e) =>
+                    updateElement(activeLT.id, {
+                      lowerThird: {
+                        ...activeLT.lowerThird!,
+                        staggerDelay: Number(e.target.value),
+                      },
+                    })
+                  }
+                  className="w-full accent-purple-500"
+                />
+              </div>
+
               {/* Automatic Show / Automatic Hide Timing */}
               <div className="p-3 rounded-lg bg-[#0b101b] border border-amber-500/30 space-y-2.5">
                 <div className="flex items-center gap-1.5 font-bold text-amber-300">

@@ -27,6 +27,7 @@ export type StudioSection =
   | 'templates'
   | 'animation'
   | 'live'
+  | 'hymnal'
   | 'media'
   | 'obs'
   | 'settings';

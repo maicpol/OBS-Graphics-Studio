@@ -14,6 +14,7 @@ import { MediaLibrary } from './components/media/MediaLibrary';
 import { ObsPanel } from './components/obs/ObsPanel';
 import { SettingsPanel } from './components/settings/SettingsPanel';
 import { AnimationStudio } from './components/animation/AnimationStudio';
+import { HymnalPanel } from './components/hymnal/HymnalPanel';
 
 export const App: React.FC = () => {
   const init = useStudioStore((s) => s.init);
@@ -88,6 +89,7 @@ export const App: React.FC = () => {
               {activeSection === 'templates' && <TemplateManager />}
               {activeSection === 'animation' && <AnimationStudio />}
               {activeSection === 'live' && <LiveController />}
+              {activeSection === 'hymnal' && <HymnalPanel />}
               {activeSection === 'media' && <MediaLibrary />}
               {activeSection === 'obs' && <ObsPanel />}
               {activeSection === 'settings' && <SettingsPanel />}

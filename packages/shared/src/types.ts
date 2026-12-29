@@ -491,3 +491,37 @@ export const RESOLUTION_PRESETS: Record<Exclude<ResolutionPreset, 'custom'>, { w
   '2560x1440': { width: 2560, height: 1440, label: 'QHD 1440p (2560×1440)' },
   '3840x2160': { width: 3840, height: 2160, label: '4K UHD (3840×2160)' },
 };
+
+export interface HymnFileInfo {
+  filename: string;
+  title: string;
+  number?: string;
+}
+
+export interface HymnalCaptionStyle {
+  fontSize: number;
+  textColor: string;
+  accentColor: string;
+  backgroundColor: string;
+  backgroundOpacity: number;
+  bottomOffset: number;
+  showTitle: boolean;
+  fontFamily: string;
+}
+
+export interface HymnalState {
+  folderPath: string;
+  rootPath: string;
+  powerEnabled: boolean;
+  selectedFile: string;
+  selectedTitle: string;
+  lines: string[];
+  currentLine: number;
+  linesToDisplay: number;
+  displayEnabled: boolean;
+  activeText: string;
+  filterMetadataLines: boolean;
+  syncLegacyCaptionFile: boolean;
+  style: HymnalCaptionStyle;
+  updatedAt: number;
+}

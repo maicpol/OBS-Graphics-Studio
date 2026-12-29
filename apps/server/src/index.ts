@@ -17,6 +17,7 @@ import type {
   Resolution,
 } from '@ogs/shared';
 import { StudioDatabase } from './db.js';
+import { HymnalService } from './hymnal-service.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.OGS_DATA_DIR ?? path.resolve(__dirname, '../data');
@@ -28,6 +29,18 @@ await db.init();
 
 const obsClient = new ObsStudioClient();
 const settings = db.getSettings();
+const savedHymnal = db.getKv<Record<string, unknown>>('hymnal_config') ?? undefined;
+const hymnalService = new HymnalService((hymnalState) => {
+  io.emit('hymnal:sync', hymnalState);
+  db.setKv('hymnal_config', {
+    folderPath: hymnalState.folderPath,
+    rootPath: hymnalState.rootPath,
+    linesToDisplay: hymnalState.linesToDisplay,
+    filterMetadataLines: hymnalState.filterMetadataLines,
+    syncLegacyCaptionFile: hymnalState.syncLegacyCaptionFile,
+    style: hymnalState.style,
+  });
+}, savedHymnal as any);
 
 // Authoritative server-side Program output state (shared across controllers & isolated OBS Browser Source)
 let programOutputState: OutputState = {
@@ -80,7 +93,11 @@ app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '15mb' }));
 
 // Static uploaded media files
-app.use('/uploads', express.static(uploadsDir));
+app.use('/uploads', (_req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  next();
+}, express.static(uploadsDir));
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/png',
@@ -139,6 +156,12 @@ io.on('connection', (socket) => {
   } satisfies BroadcastSyncMessage);
 
   socket.emit('obs:status', obsClient.getStatus());
+  socket.emit('hymnal:sync', hymnalService.getState());
+
+  socket.on('hymnal:control', (payload: { action: string; [key: string]: unknown }) => {
+    const { action, ...rest } = payload;
+    hymnalService.control(action, rest);
+  });
 
   socket.on('output:requestSync', () => {
     socket.emit('broadcast:sync', {
@@ -593,6 +616,21 @@ app.post('/api/obs/browser-source', async (req, res) => {
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
   }
+});
+
+// Hymnal / Live Lyrics Integration (D:\liveStream\OBS_Hymnal)
+app.get('/api/hymnal/state', (_req, res) => {
+  res.json(hymnalService.getState());
+});
+
+app.get('/api/hymnal/files', (_req, res) => {
+  res.json(hymnalService.listFiles());
+});
+
+app.post('/api/hymnal/control', (req, res) => {
+  const { action, ...rest } = req.body ?? {};
+  const nextState = hymnalService.control(String(action ?? ''), rest);
+  res.json(nextState);
 });
 
 // Serve built frontend in production

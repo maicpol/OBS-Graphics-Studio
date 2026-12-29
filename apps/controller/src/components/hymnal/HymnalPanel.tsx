@@ -1,0 +1,443 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Music,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Power,
+  Search,
+  RefreshCw,
+  FolderOpen,
+} from 'lucide-react';
+import type { HymnalState, HymnFileInfo } from '@ogs/shared';
+import { getStudioSocket } from '../../lib/socket';
+
+export const HymnalPanel: React.FC = () => {
+  const [state, setState] = useState<HymnalState | null>(null);
+  const [files, setFiles] = useState<HymnFileInfo[]>([]);
+  const [search, setSearch] = useState('');
+  const [folderDraft, setFolderDraft] = useState('');
+  const [loadingFiles, setLoadingFiles] = useState(false);
+
+  const sendControl = (action: string, payload: Record<string, unknown> = {}) => {
+    getStudioSocket().emit('hymnal:control', { action, ...payload });
+  };
+
+  const refreshFiles = async () => {
+    setLoadingFiles(true);
+    try {
+      const res = await fetch('/api/hymnal/files');
+      if (res.ok) setFiles((await res.json()) as HymnFileInfo[]);
+    } finally {
+      setLoadingFiles(false);
+    }
+  };
+
+  useEffect(() => {
+    const socket = getStudioSocket();
+    const onSync = (next: HymnalState) => {
+      setState(next);
+      setFolderDraft((prev) => prev || next.folderPath);
+    };
+    socket.on('hymnal:sync', onSync);
+
+    fetch('/api/hymnal/state')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) {
+          setState(data as HymnalState);
+          setFolderDraft((data as HymnalState).folderPath);
+        }
+      })
+      .catch(() => {});
+
+    refreshFiles();
+
+    return () => {
+      socket.off('hymnal:sync', onSync);
+    };
+  }, []);
+
+  // Keyboard shortcuts while on Hymnal panel: Left/Right or Up/Down arrows, Space toggle
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        sendControl('next');
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        sendControl('prev');
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        sendControl('toggleDisplay');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const filteredFiles = files.filter((f) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      f.title.toLowerCase().includes(q) ||
+      (f.number ?? '').includes(q) ||
+      f.filename.toLowerCase().includes(q)
+    );
+  });
+
+  if (!state) {
+    return (
+      <div className="p-8 text-xs text-slate-400">Loading Hymnal / Live Lyrics module...</div>
+    );
+  }
+
+  const linesCount = Math.max(1, state.linesToDisplay);
+  const isShowing = state.powerEnabled && state.displayEnabled && Boolean(state.activeText);
+
+  return (
+    <div className="p-4 h-full flex flex-col gap-3 overflow-hidden">
+      {/* Header + Master Power Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#101622] border border-[#1f2b42] rounded-xl px-4 py-3 shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300">
+            <Music className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-white flex items-center gap-2">
+              Hymnal &amp; Live Lyrics
+              {isShowing && (
+                <span className="px-2 py-0.5 rounded bg-red-600 text-[10px] font-bold tracking-wider animate-pulse">
+                  ON AIR
+                </span>
+              )}
+            </h2>
+            <p className="text-[11px] text-slate-400">
+              {files.length} hymns loaded • Syncs to OBS <code className="text-blue-300">/output</code>
+              {state.syncLegacyCaptionFile ? ' & legacy caption.txt' : ''}
+            </p>
+          </div>
+        </div>
+
+        {/* Master Power ON/OFF */}
+        <button
+          onClick={() => sendControl('setPower', { enabled: !state.powerEnabled })}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold border transition-all ${
+            state.powerEnabled
+              ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-white shadow-lg shadow-emerald-900/40'
+              : 'bg-red-950/80 hover:bg-red-900 border-red-500/60 text-red-200'
+          }`}
+        >
+          <Power className="w-4 h-4" />
+          {state.powerEnabled ? 'HYMNAL ON' : 'HYMNAL OFF'}
+        </button>
+      </div>
+
+      {/* Main 3-Column Workspace */}
+      <div
+        className={`flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden transition-opacity ${
+          state.powerEnabled ? 'opacity-100' : 'opacity-45 grayscale'
+        }`}
+      >
+        {/* Column 1: Hymn Library List */}
+        <div className="lg:col-span-4 bg-[#101622] border border-[#1f2b42] rounded-xl p-3 flex flex-col gap-2 overflow-hidden">
+          <div className="flex items-center gap-1.5">
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search hymn # or title..."
+                className="w-full bg-[#161e2e] border border-[#283652] rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-white"
+              />
+            </div>
+            <button
+              onClick={refreshFiles}
+              title="Refresh hymn folder"
+              className="p-2 rounded-lg bg-[#161e2e] hover:bg-[#1e293d] border border-[#283652] text-slate-300"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingFiles ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto space-y-1 pr-1">
+            {filteredFiles.length === 0 ? (
+              <div className="text-[11px] text-slate-500 text-center py-8 px-2">
+                No `.txt` hymn files found in `{state.folderPath}`.
+              </div>
+            ) : (
+              filteredFiles.map((hymn) => {
+                const active = hymn.filename === state.selectedFile;
+                return (
+                  <button
+                    key={hymn.filename}
+                    onClick={() => sendControl('selectHymn', { filename: hymn.filename })}
+                    className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center gap-2 border transition-colors ${
+                      active
+                        ? 'bg-blue-600/20 border-blue-500/50 text-white font-semibold'
+                        : 'bg-[#161e2e]/70 border-transparent hover:border-[#283652] text-slate-300'
+                    }`}
+                  >
+                    {hymn.number && (
+                      <span className="px-1.5 py-0.5 rounded bg-slate-900 text-amber-300 font-mono text-[10px] shrink-0">
+                        {hymn.number}
+                      </span>
+                    )}
+                    <span className="truncate">{hymn.title}</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Column 2: Active Lyrics & Live Controls */}
+        <div className="lg:col-span-5 bg-[#101622] border border-[#1f2b42] rounded-xl p-3 flex flex-col gap-3 overflow-hidden">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[10px] uppercase tracking-wider text-amber-400 font-bold">
+                Selected Hymn
+              </div>
+              <div className="text-sm font-bold text-white truncate">
+                {state.selectedTitle || 'Pick a hymn from the list'}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 text-xs shrink-0">
+              <span className="text-slate-400 text-[11px]">Lines:</span>
+              <select
+                value={state.linesToDisplay}
+                onChange={(e) =>
+                  sendControl('setLinesToDisplay', { linesToDisplay: Number(e.target.value) })
+                }
+                className="bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-white"
+              >
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Live Caption Preview Box */}
+          <div className="min-h-[96px] rounded-xl bg-[#070b13] border border-[#283652] p-4 flex flex-col items-center justify-center text-center">
+            {isShowing ? (
+              <>
+                {state.style.showTitle && state.selectedTitle && (
+                  <div
+                    className="text-[10px] uppercase tracking-widest font-bold mb-1"
+                    style={{ color: state.style.accentColor }}
+                  >
+                    {state.selectedTitle}
+                  </div>
+                )}
+                <div className="text-base font-bold text-white whitespace-pre-line leading-snug">
+                  {state.activeText}
+                </div>
+              </>
+            ) : (
+              <div className="text-xs text-slate-500">Lyrics hidden from live output</div>
+            )}
+          </div>
+
+          {/* Big Prev / Show-Hide / Next Controls */}
+          <div className="grid grid-cols-3 gap-2 shrink-0">
+            <button
+              onClick={() => sendControl('prev')}
+              className="py-3 rounded-xl bg-[#161e2e] hover:bg-[#1e293d] border border-[#283652] text-white text-xs font-bold flex items-center justify-center gap-1"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              PREV
+            </button>
+            <button
+              onClick={() => sendControl('toggleDisplay')}
+              className={`py-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                state.displayEnabled && state.powerEnabled
+                  ? 'bg-red-600 hover:bg-red-500 text-white'
+                  : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+              }`}
+            >
+              {state.displayEnabled ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              {state.displayEnabled ? 'HIDE' : 'SHOW'}
+            </button>
+            <button
+              onClick={() => sendControl('next')}
+              className="py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center justify-center gap-1"
+            >
+              NEXT
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Clickable Lines Queue */}
+          <div className="flex-1 overflow-y-auto space-y-1 pr-1">
+            {state.lines.map((line, idx) => {
+              const inWindow =
+                idx >= state.currentLine && idx < state.currentLine + linesCount;
+              return (
+                <button
+                  key={`${idx}-${line}`}
+                  onClick={() => sendControl('setLine', { line: idx })}
+                  className={`w-full text-left px-3 py-1.5 rounded-lg text-xs flex items-center gap-2 border transition-colors ${
+                    inWindow && isShowing
+                      ? 'bg-red-600/20 border-red-500/60 text-white font-semibold'
+                      : inWindow
+                        ? 'bg-blue-600/15 border-blue-500/40 text-blue-100'
+                        : 'bg-[#141c2c] border-transparent hover:border-[#283652] text-slate-300'
+                  }`}
+                >
+                  <span className="text-[10px] font-mono text-slate-500 w-5 shrink-0">
+                    {idx + 1}
+                  </span>
+                  <span className="truncate">{line}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="text-[10px] text-slate-500 text-center">
+            Hotkeys: Arrow keys (Prev / Next) • Spacebar (Show / Hide)
+          </div>
+        </div>
+
+        {/* Column 3: Folder Path & Style Controls */}
+        <div className="lg:col-span-3 bg-[#101622] border border-[#1f2b42] rounded-xl p-3 overflow-y-auto space-y-4 text-xs">
+          <div className="space-y-2">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <FolderOpen className="w-3.5 h-3.5" />
+              Hymn Folder
+            </div>
+            <input
+              value={folderDraft}
+              onChange={(e) => setFolderDraft(e.target.value)}
+              className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1.5 text-[11px] font-mono text-white"
+            />
+            <button
+              onClick={async () => {
+                sendControl('setConfig', { folderPath: folderDraft });
+                setTimeout(refreshFiles, 300);
+              }}
+              className="w-full py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold"
+            >
+              Load Folder
+            </button>
+            <label className="flex items-center gap-2 cursor-pointer text-slate-300 pt-1">
+              <input
+                type="checkbox"
+                checked={state.syncLegacyCaptionFile}
+                onChange={(e) =>
+                  sendControl('setConfig', { syncLegacyCaptionFile: e.target.checked })
+                }
+                className="accent-blue-500"
+              />
+              Also write legacy `caption.txt`
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer text-slate-300">
+              <input
+                type="checkbox"
+                checked={state.filterMetadataLines}
+                onChange={(e) =>
+                  sendControl('setConfig', { filterMetadataLines: e.target.checked })
+                }
+                className="accent-blue-500"
+              />
+              Filter verse numbers / chorus headers
+            </label>
+          </div>
+
+          <div className="space-y-2.5 pt-3 border-t border-[#1f2b42]">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+              OBS Overlay Style
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-400 mb-0.5">
+                Font Size ({state.style.fontSize}px)
+              </label>
+              <input
+                type="range"
+                min={24}
+                max={72}
+                value={state.style.fontSize}
+                onChange={(e) =>
+                  sendControl('setStyle', { style: { fontSize: Number(e.target.value) } })
+                }
+                className="w-full accent-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-400 mb-0.5">
+                Bottom Offset ({state.style.bottomOffset}px)
+              </label>
+              <input
+                type="range"
+                min={20}
+                max={280}
+                value={state.style.bottomOffset}
+                onChange={(e) =>
+                  sendControl('setStyle', { style: { bottomOffset: Number(e.target.value) } })
+                }
+                className="w-full accent-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-400 mb-0.5">
+                Background Opacity ({Math.round(state.style.backgroundOpacity * 100)}%)
+              </label>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={state.style.backgroundOpacity}
+                onChange={(e) =>
+                  sendControl('setStyle', {
+                    style: { backgroundOpacity: Number(e.target.value) },
+                  })
+                }
+                className="w-full accent-blue-500"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[10px] text-slate-400 mb-0.5">Text Color</label>
+                <input
+                  type="color"
+                  value={state.style.textColor}
+                  onChange={(e) =>
+                    sendControl('setStyle', { style: { textColor: e.target.value } })
+                  }
+                  className="w-full h-7 rounded cursor-pointer bg-transparent"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] text-slate-400 mb-0.5">Accent</label>
+                <input
+                  type="color"
+                  value={state.style.accentColor}
+                  onChange={(e) =>
+                    sendControl('setStyle', { style: { accentColor: e.target.value } })
+                  }
+                  className="w-full h-7 rounded cursor-pointer bg-transparent"
+                />
+              </div>
+            </div>
+            <label className="flex items-center gap-2 cursor-pointer text-slate-300">
+              <input
+                type="checkbox"
+                checked={state.style.showTitle}
+                onChange={(e) =>
+                  sendControl('setStyle', { style: { showTitle: e.target.checked } })
+                }
+                className="accent-blue-500"
+              />
+              Show hymn title badge
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -341,4 +341,35 @@ export declare const RESOLUTION_PRESETS: Record<Exclude<ResolutionPreset, 'custo
     height: number;
     label: string;
 }>;
+export interface HymnFileInfo {
+    filename: string;
+    title: string;
+    number?: string;
+}
+export interface HymnalCaptionStyle {
+    fontSize: number;
+    textColor: string;
+    accentColor: string;
+    backgroundColor: string;
+    backgroundOpacity: number;
+    bottomOffset: number;
+    showTitle: boolean;
+    fontFamily: string;
+}
+export interface HymnalState {
+    folderPath: string;
+    rootPath: string;
+    powerEnabled: boolean;
+    selectedFile: string;
+    selectedTitle: string;
+    lines: string[];
+    currentLine: number;
+    linesToDisplay: number;
+    displayEnabled: boolean;
+    activeText: string;
+    filterMetadataLines: boolean;
+    syncLegacyCaptionFile: boolean;
+    style: HymnalCaptionStyle;
+    updatedAt: number;
+}
 //# sourceMappingURL=types.d.ts.map

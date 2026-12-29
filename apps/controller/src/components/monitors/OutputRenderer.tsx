@@ -1,13 +1,27 @@
 import React, { useEffect, useState } from 'react';
-import { DEFAULT_SETTINGS, type BroadcastSyncMessage, type OutputState } from '@ogs/shared';
+import {
+  DEFAULT_SETTINGS,
+  type BroadcastSyncMessage,
+  type HymnalState,
+  type OutputState,
+} from '@ogs/shared';
 import { getStudioSocket } from '../../lib/socket';
 import { BroadcastStage } from './BroadcastStage';
+
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return `rgba(15, 23, 42, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
 
 /**
  * Dedicated transparent broadcast output route (/output) for OBS Browser Source.
  * - Zero toolbars, zero editor controls, zero visible cursor.
  * - Pure transparent background.
- * - Server-mediated Socket.IO sync (works across isolated Chromium instances).
+ * - Server-mediated Socket.IO sync for BOTH broadcast graphics AND live hymnal lyrics.
  */
 export const OutputRenderer: React.FC = () => {
   const [outputState, setOutputState] = useState<OutputState>({
@@ -17,6 +31,7 @@ export const OutputRenderer: React.FC = () => {
     transition: { type: 'fade', duration: 0.5 },
     updatedAt: Date.now(),
   });
+  const [hymnal, setHymnal] = useState<HymnalState | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.add('ogs-output-mode');
@@ -24,15 +39,16 @@ export const OutputRenderer: React.FC = () => {
 
     const socket = getStudioSocket();
     const handleSync = (msg: BroadcastSyncMessage) => {
-      if (msg.state) {
-        setOutputState(msg.state);
-      }
+      if (msg.state) setOutputState(msg.state);
+    };
+    const handleHymnal = (next: HymnalState) => {
+      setHymnal(next);
     };
     socket.on('broadcast:sync', handleSync);
+    socket.on('hymnal:sync', handleHymnal);
     socket.on('connect', () => socket.emit('output:requestSync'));
     socket.emit('output:requestSync');
 
-    // Initial hydration fallback via REST
     fetch('/api/output/state')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -40,12 +56,24 @@ export const OutputRenderer: React.FC = () => {
       })
       .catch(() => {});
 
+    fetch('/api/hymnal/state')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setHymnal(data as HymnalState);
+      })
+      .catch(() => {});
+
     return () => {
       socket.off('broadcast:sync', handleSync);
+      socket.off('hymnal:sync', handleHymnal);
       document.documentElement.classList.remove('ogs-output-mode');
       document.body.classList.remove('ogs-output-mode');
     };
   }, []);
+
+  const showHymnal = Boolean(
+    hymnal && hymnal.powerEnabled && hymnal.displayEnabled && hymnal.activeText.trim()
+  );
 
   return (
     <div className="fixed inset-0 w-screen h-screen bg-transparent overflow-hidden pointer-events-none">
@@ -56,6 +84,52 @@ export const OutputRenderer: React.FC = () => {
         mode="output"
         transparent
       />
+
+      {/* Live Hymnal / Lyrics Broadcast Overlay */}
+      {hymnal && (
+        <div
+          className="fixed inset-x-0 flex justify-center px-12 transition-all duration-300 ease-out"
+          style={{
+            bottom: `${hymnal.style.bottomOffset}px`,
+            opacity: showHymnal ? 1 : 0,
+            transform: showHymnal ? 'translateY(0)' : 'translateY(24px)',
+          }}
+        >
+          <div
+            className="max-w-[88vw] px-10 py-5 rounded-2xl text-center shadow-2xl border border-white/10"
+            style={{
+              backgroundColor: hexToRgba(
+                hymnal.style.backgroundColor,
+                hymnal.style.backgroundOpacity
+              ),
+              borderBottom: `4px solid ${hymnal.style.accentColor}`,
+            }}
+          >
+            {hymnal.style.showTitle && hymnal.selectedTitle && (
+              <div
+                className="uppercase tracking-[0.2em] font-bold mb-1.5"
+                style={{
+                  fontSize: `${Math.max(14, Math.round(hymnal.style.fontSize * 0.36))}px`,
+                  color: hymnal.style.accentColor,
+                }}
+              >
+                {hymnal.selectedTitle}
+              </div>
+            )}
+            <div
+              className="font-bold whitespace-pre-line leading-snug"
+              style={{
+                fontSize: `${hymnal.style.fontSize}px`,
+                color: hymnal.style.textColor,
+                fontFamily: hymnal.style.fontFamily,
+                textShadow: '0 3px 12px rgba(0,0,0,0.75)',
+              }}
+            >
+              {hymnal.activeText}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

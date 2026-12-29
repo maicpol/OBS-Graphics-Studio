@@ -40,8 +40,6 @@ interface BroadcastStageProps {
 const REF_W = 1920;
 const REF_H = 1080;
 
-const tintedLogoCache = new Map<string, string>();
-
 interface ThemedLogoProps {
   src: string;
   alt: string;
@@ -58,6 +56,12 @@ interface ThemedLogoProps {
   className?: string;
 }
 
+/**
+ * OBS-bulletproof theme-adaptive logo renderer.
+ * Draws PNG/SVG/WebP logos directly onto a live DOM <canvas> using
+ * globalCompositeOperation = 'source-in' — zero CSS mask-image,
+ * zero toDataURL(), zero CORS/tainting errors in OBS CEF Browser Source.
+ */
 const ThemedLogo: React.FC<ThemedLogoProps> = ({
   src,
   alt,
@@ -73,6 +77,8 @@ const ThemedLogo: React.FC<ThemedLogoProps> = ({
   shadowOffsetY = 4,
   className = '',
 }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
   const resolvedColor =
     mode === 'tint-white'
       ? '#ffffff'
@@ -85,60 +91,47 @@ const ThemedLogo: React.FC<ThemedLogoProps> = ({
       ? src
       : `${window.location.origin}${src.startsWith('/') ? '' : '/'}${src}`;
 
-  const cacheKey = `${absoluteSrc}|${mode}|${resolvedColor}`;
-  const [renderedSrc, setRenderedSrc] = useState<string>(
-    mode === 'original' ? absoluteSrc : tintedLogoCache.get(cacheKey) ?? absoluteSrc
-  );
-
   useEffect(() => {
-    if (mode === 'original') {
-      setRenderedSrc(absoluteSrc);
-      return;
-    }
-
-    const cached = tintedLogoCache.get(cacheKey);
-    if (cached) {
-      setRenderedSrc(cached);
-      return;
-    }
+    if (mode === 'original') return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
     let cancelled = false;
     const img = new Image();
-    img.crossOrigin = 'anonymous';
     img.onload = () => {
       if (cancelled) return;
-      try {
-        const w = Math.min(512, img.naturalWidth || 256);
-        const h = Math.min(512, img.naturalHeight || 256);
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          setRenderedSrc(absoluteSrc);
-          return;
-        }
-        ctx.clearRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-        ctx.globalCompositeOperation = 'source-in';
-        ctx.fillStyle = resolvedColor;
-        ctx.fillRect(0, 0, w, h);
-        const dataUrl = canvas.toDataURL('image/png');
-        tintedLogoCache.set(cacheKey, dataUrl);
-        setRenderedSrc(dataUrl);
-      } catch {
-        setRenderedSrc(absoluteSrc);
-      }
-    };
-    img.onerror = () => {
-      if (!cancelled) setRenderedSrc(absoluteSrc);
+      const cw = 512;
+      const ch = 512;
+      canvas.width = cw;
+      canvas.height = ch;
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
+      // Preserve original aspect ratio (contain)
+      const iw = img.naturalWidth || 256;
+      const ih = img.naturalHeight || 256;
+      const scale = Math.min(cw / iw, ch / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      const dx = (cw - dw) / 2;
+      const dy = (ch - dh) / 2;
+
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(img, dx, dy, dw, dh);
+      ctx.globalCompositeOperation = 'source-in';
+      ctx.fillStyle = resolvedColor;
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.globalCompositeOperation = 'source-over';
     };
     img.src = absoluteSrc;
 
     return () => {
       cancelled = true;
     };
-  }, [absoluteSrc, mode, resolvedColor, cacheKey]);
+  }, [absoluteSrc, mode, resolvedColor]);
 
   const filterParts: string[] = [];
   if (shadowEnabled) {
@@ -153,14 +146,26 @@ const ThemedLogo: React.FC<ThemedLogoProps> = ({
     filterParts.push(`drop-shadow(0 0 ${g2}px ${glowColor})`);
   }
 
+  const filterStyle = filterParts.length > 0 ? filterParts.join(' ') : undefined;
+
+  if (mode === 'original') {
+    return (
+      <img
+        src={absoluteSrc}
+        alt={alt}
+        className={`object-contain pointer-events-none select-none ${className}`}
+        style={{ filter: filterStyle }}
+      />
+    );
+  }
+
   return (
-    <img
-      src={renderedSrc}
-      alt={alt}
+    <canvas
+      ref={canvasRef}
+      aria-label={alt}
+      role="img"
       className={`object-contain pointer-events-none select-none ${className}`}
-      style={{
-        filter: filterParts.length > 0 ? filterParts.join(' ') : undefined,
-      }}
+      style={{ filter: filterStyle }}
     />
   );
 };

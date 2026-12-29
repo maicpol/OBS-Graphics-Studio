@@ -1,0 +1,474 @@
+import path from 'node:path';
+import fs from 'node:fs';
+import http from 'node:http';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import cors from 'cors';
+import multer from 'multer';
+import { Server as SocketIOServer } from 'socket.io';
+import { z } from 'zod';
+import { ObsStudioClient } from '@ogs/obs-integration';
+import { StudioDatabase } from './db.js';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const dataDir = process.env.OGS_DATA_DIR ?? path.resolve(__dirname, '../data');
+const uploadsDir = path.join(dataDir, 'uploads');
+fs.mkdirSync(uploadsDir, { recursive: true });
+const db = new StudioDatabase(dataDir);
+await db.init();
+const obsClient = new ObsStudioClient();
+const settings = db.getSettings();
+// Authoritative server-side Program output state (shared across controllers & isolated OBS Browser Source)
+let programOutputState = {
+    resolution: settings.resolution,
+    elements: [],
+    activeStates: {},
+    transition: { type: 'fade', duration: 0.5 },
+    updatedAt: Date.now(),
+};
+let seqCounter = 0;
+function nextSeq() {
+    seqCounter += 1;
+    return seqCounter;
+}
+const app = express();
+app.use(cors({ origin: true, credentials: true }));
+app.use(express.json({ limit: '15mb' }));
+// Static uploaded media files
+app.use('/uploads', express.static(uploadsDir));
+const ALLOWED_MIME_TYPES = new Set([
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'image/svg+xml',
+    'image/gif',
+    'video/mp4',
+    'video/webm',
+]);
+const storage = multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, uploadsDir),
+    filename: (_req, file, cb) => {
+        const ext = path.extname(file.originalname).replace(/[^a-zA-Z0-9.]/g, '').toLowerCase();
+        const safeBase = path
+            .basename(file.originalname, path.extname(file.originalname))
+            .replace(/[^a-zA-Z0-9-_]/g, '_')
+            .slice(0, 40);
+        cb(null, `${Date.now()}-${safeBase}${ext}`);
+    },
+});
+const upload = multer({
+    storage,
+    limits: { fileSize: 50 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+        if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
+            cb(new Error(`Unsupported file type: ${file.mimetype}`));
+            return;
+        }
+        cb(null, true);
+    },
+});
+const server = http.createServer(app);
+const io = new SocketIOServer(server, {
+    cors: { origin: true, credentials: true },
+});
+function broadcastSync(msg) {
+    io.emit('broadcast:sync', msg);
+}
+// Forward OBS status changes live to all controllers
+obsClient.subscribe((obsStatus) => {
+    io.emit('obs:status', obsStatus);
+});
+io.on('connection', (socket) => {
+    // Deterministic sync whenever OBS Browser Source or Controller connects/reconnects
+    socket.emit('broadcast:sync', {
+        type: 'FULL_STATE',
+        state: programOutputState,
+        timestamp: Date.now(),
+    });
+    socket.emit('obs:status', obsClient.getStatus());
+    socket.on('output:requestSync', () => {
+        socket.emit('broadcast:sync', {
+            type: 'FULL_STATE',
+            state: programOutputState,
+            timestamp: Date.now(),
+        });
+    });
+    socket.on('live:trigger', (payload) => {
+        applyLiveTrigger(payload);
+    });
+    socket.on('live:takeLayout', (payload) => {
+        const now = Date.now();
+        const activeStates = {};
+        for (const el of payload.elements) {
+            activeStates[el.id] = {
+                target: el.visible ? 'VISIBLE' : 'HIDDEN',
+                seq: nextSeq(),
+                updatedAt: now,
+                transition: payload.transition,
+            };
+        }
+        programOutputState = {
+            ...programOutputState,
+            elements: payload.elements,
+            activeStates,
+            activeProgramId: payload.programId,
+            activeLayoutId: payload.layoutId,
+            transition: payload.transition ?? programOutputState.transition,
+            updatedAt: now,
+        };
+        broadcastSync({
+            type: 'FULL_STATE',
+            state: programOutputState,
+            timestamp: now,
+        });
+    });
+    socket.on('live:clearAll', (payload) => {
+        const now = Date.now();
+        const updatedStates = {};
+        for (const el of programOutputState.elements) {
+            updatedStates[el.id] = {
+                target: 'HIDDEN',
+                seq: nextSeq(),
+                updatedAt: now,
+                forceImmediate: payload?.forceImmediate,
+            };
+        }
+        programOutputState = {
+            ...programOutputState,
+            activeStates: updatedStates,
+            updatedAt: now,
+        };
+        broadcastSync({
+            type: 'CLEAR_ALL',
+            state: programOutputState,
+            timestamp: now,
+        });
+    });
+    socket.on('live:setResolution', (resolution) => {
+        programOutputState = {
+            ...programOutputState,
+            resolution,
+            updatedAt: Date.now(),
+        };
+        broadcastSync({
+            type: 'RESOLUTION_CHANGE',
+            resolution,
+            state: programOutputState,
+            timestamp: Date.now(),
+        });
+    });
+});
+function applyLiveTrigger(payload) {
+    const now = Date.now();
+    const nextElements = [...programOutputState.elements];
+    if (payload.element) {
+        const idx = nextElements.findIndex((e) => e.id === payload.element.id);
+        if (idx >= 0)
+            nextElements[idx] = payload.element;
+        else
+            nextElements.push(payload.element);
+    }
+    const target = payload.action === 'SHOW' || payload.action === 'TAKE_LIVE' ? 'VISIBLE' : 'HIDDEN';
+    programOutputState = {
+        ...programOutputState,
+        elements: nextElements,
+        activeStates: {
+            ...programOutputState.activeStates,
+            [payload.elementId]: {
+                target,
+                seq: nextSeq(),
+                updatedAt: now,
+                forceImmediate: payload.action === 'FORCE_HIDE',
+                transition: payload.transition,
+            },
+        },
+        updatedAt: now,
+    };
+    broadcastSync({
+        type: 'ELEMENT_TRIGGER',
+        trigger: payload,
+        state: programOutputState,
+        timestamp: now,
+    });
+    // Synchronize bound OBS capture source visibility if connected
+    const el = nextElements.find((e) => e.id === payload.elementId);
+    if (el &&
+        (el.type === 'presentation_frame' || el.type === 'slideshow_frame') &&
+        el.obsBinding?.sceneName &&
+        el.obsBinding?.sourceName &&
+        el.obsBinding.syncVisibility &&
+        obsClient.getStatus().connected) {
+        obsClient
+            .syncPresentationFrame({
+            sceneName: el.obsBinding.sceneName,
+            sourceName: el.obsBinding.sourceName,
+            x: el.x,
+            y: el.y,
+            width: el.width,
+            height: el.height,
+            cropLeft: el.obsBinding.cropLeft,
+            cropRight: el.obsBinding.cropRight,
+            cropTop: el.obsBinding.cropTop,
+            cropBottom: el.obsBinding.cropBottom,
+            visible: target === 'VISIBLE',
+        })
+            .catch(() => { });
+    }
+}
+// Health check
+app.get('/api/health', (_req, res) => {
+    res.json({
+        ok: true,
+        service: 'obs-graphics-studio-server',
+        obsConnected: obsClient.getStatus().connected,
+        connectedClients: io.engine.clientsCount,
+    });
+});
+// Programs CRUD
+app.get('/api/programs', (_req, res) => {
+    res.json(db.listPrograms());
+});
+app.post('/api/programs', (req, res) => {
+    try {
+        const saved = db.saveProgram(req.body);
+        res.json(saved);
+    }
+    catch (err) {
+        res.status(400).json({ error: String(err) });
+    }
+});
+app.put('/api/programs/:id', (req, res) => {
+    try {
+        const saved = db.saveProgram({ ...req.body, id: req.params.id });
+        res.json(saved);
+    }
+    catch (err) {
+        res.status(400).json({ error: String(err) });
+    }
+});
+app.delete('/api/programs/:id', (req, res) => {
+    db.deleteProgram(req.params.id);
+    res.json({ ok: true });
+});
+// Templates CRUD
+app.get('/api/templates', (_req, res) => {
+    res.json(db.listTemplates());
+});
+app.post('/api/templates', (req, res) => {
+    try {
+        res.json(db.saveTemplate(req.body));
+    }
+    catch (err) {
+        res.status(400).json({ error: String(err) });
+    }
+});
+app.delete('/api/templates/:id', (req, res) => {
+    db.deleteTemplate(req.params.id);
+    res.json({ ok: true });
+});
+// Animation Presets CRUD
+app.get('/api/animation-presets', (_req, res) => {
+    res.json(db.listAnimationPresets());
+});
+app.post('/api/animation-presets', (req, res) => {
+    try {
+        res.json(db.saveAnimationPreset(req.body));
+    }
+    catch (err) {
+        res.status(400).json({ error: String(err) });
+    }
+});
+app.delete('/api/animation-presets/:id', (req, res) => {
+    db.deleteAnimationPreset(req.params.id);
+    res.json({ ok: true });
+});
+// Media Library CRUD
+app.get('/api/media', (_req, res) => {
+    res.json(db.listMedia());
+});
+app.post('/api/media/upload', upload.single('file'), (req, res) => {
+    if (!req.file) {
+        res.status(400).json({ error: 'No valid file uploaded' });
+        return;
+    }
+    const category = (req.body.category ?? 'Uncategorized');
+    const tagsRaw = typeof req.body.tags === 'string' ? req.body.tags : '';
+    const tags = tagsRaw
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+    const asset = {
+        id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        filename: req.file.filename,
+        originalName: req.file.originalname,
+        mimeType: req.file.mimetype,
+        size: req.file.size,
+        url: `/uploads/${req.file.filename}`,
+        category,
+        tags,
+        createdAt: new Date().toISOString(),
+    };
+    res.json(db.saveMedia(asset));
+});
+app.put('/api/media/:id', (req, res) => {
+    const existing = db.getMedia(req.params.id);
+    if (!existing) {
+        res.status(404).json({ error: 'Media asset not found' });
+        return;
+    }
+    const updated = {
+        ...existing,
+        originalName: req.body.originalName ?? existing.originalName,
+        category: req.body.category ?? existing.category,
+        tags: Array.isArray(req.body.tags) ? req.body.tags : existing.tags,
+    };
+    res.json(db.saveMedia(updated));
+});
+app.delete('/api/media/:id', (req, res) => {
+    const existing = db.getMedia(req.params.id);
+    if (existing) {
+        const filePath = path.join(uploadsDir, path.basename(existing.filename));
+        if (fs.existsSync(filePath))
+            fs.unlinkSync(filePath);
+        db.deleteMedia(req.params.id);
+    }
+    res.json({ ok: true });
+});
+// Settings
+app.get('/api/settings', (_req, res) => {
+    res.json(db.getSettings());
+});
+app.put('/api/settings', (req, res) => {
+    const saved = db.saveSettings(req.body);
+    if (saved.resolution) {
+        programOutputState = { ...programOutputState, resolution: saved.resolution, updatedAt: Date.now() };
+        broadcastSync({
+            type: 'RESOLUTION_CHANGE',
+            resolution: saved.resolution,
+            state: programOutputState,
+            timestamp: Date.now(),
+        });
+    }
+    res.json(saved);
+});
+// Live output state inspection & REST trigger
+app.get('/api/output/state', (_req, res) => {
+    res.json(programOutputState);
+});
+app.post('/api/output/trigger', (req, res) => {
+    applyLiveTrigger(req.body);
+    res.json({ ok: true, state: programOutputState });
+});
+// Backup / Restore
+app.get('/api/backup/export', (_req, res) => {
+    res.setHeader('Content-Disposition', 'attachment; filename="obs-graphics-studio-backup.json"');
+    res.json(db.exportBackup());
+});
+app.post('/api/backup/import', (req, res) => {
+    try {
+        db.importBackup(req.body);
+        res.json({ ok: true, programs: db.listPrograms(), templates: db.listTemplates() });
+    }
+    catch (err) {
+        res.status(400).json({ error: String(err) });
+    }
+});
+// OBS WebSocket Control API (never exposes raw password)
+const obsConnectSchema = z.object({
+    host: z.string().min(1),
+    port: z.number().int().min(1).max(65535),
+    password: z.string().optional(),
+    autoConnect: z.boolean().optional(),
+    autoReconnect: z.boolean().optional(),
+});
+app.get('/api/obs/config', (_req, res) => {
+    const cfg = db.getObsConfig();
+    res.json({ ...cfg, password: '', hasPassword: Boolean(cfg.password) });
+});
+app.get('/api/obs/status', (_req, res) => {
+    res.json(obsClient.getStatus());
+});
+app.post('/api/obs/connect', async (req, res) => {
+    try {
+        const parsed = obsConnectSchema.parse(req.body);
+        const savedPrev = db.getObsConfig();
+        const password = parsed.password && parsed.password.length > 0 ? parsed.password : savedPrev.password;
+        const config = {
+            host: parsed.host,
+            port: parsed.port,
+            password,
+            autoConnect: parsed.autoConnect ?? savedPrev.autoConnect,
+            autoReconnect: parsed.autoReconnect ?? savedPrev.autoReconnect,
+        };
+        db.saveObsConfig(config);
+        const status = await obsClient.connect(config);
+        res.json(status);
+    }
+    catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+});
+app.post('/api/obs/disconnect', async (_req, res) => {
+    const status = await obsClient.disconnect();
+    res.json(status);
+});
+app.post('/api/obs/scene', async (req, res) => {
+    try {
+        await obsClient.setCurrentScene(String(req.body.sceneName));
+        res.json({ ok: true, status: obsClient.getStatus() });
+    }
+    catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+});
+app.post('/api/obs/scene-items', async (req, res) => {
+    try {
+        const items = await obsClient.refreshSceneItems(String(req.body.sceneName));
+        res.json(items);
+    }
+    catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+});
+app.post('/api/obs/scene-item-visibility', async (req, res) => {
+    try {
+        await obsClient.setSceneItemVisible(String(req.body.sceneName), Number(req.body.sceneItemId), Boolean(req.body.visible));
+        res.json({ ok: true, status: obsClient.getStatus() });
+    }
+    catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+});
+app.post('/api/obs/sync-frame', async (req, res) => {
+    try {
+        await obsClient.syncPresentationFrame(req.body);
+        res.json({ ok: true, status: obsClient.getStatus() });
+    }
+    catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+});
+app.post('/api/obs/browser-source', async (req, res) => {
+    try {
+        const { sceneName, sourceName, url, width, height } = req.body;
+        await obsClient.createOrUpdateBrowserSource(String(sceneName), String(sourceName), String(url), Number(width || 1920), Number(height || 1080));
+        res.json({ ok: true, status: obsClient.getStatus() });
+    }
+    catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+});
+// Serve built frontend in production
+const publicDir = path.resolve(__dirname, '../public');
+if (fs.existsSync(publicDir)) {
+    app.use(express.static(publicDir));
+    app.get('*', (_req, res) => {
+        res.sendFile(path.join(publicDir, 'index.html'));
+    });
+}
+const PORT = Number(process.env.PORT ?? 3000);
+const HOST = process.env.HOST ?? '127.0.0.1';
+server.listen(PORT, HOST, () => {
+    console.log(`OBS Graphics Studio Server listening on http://${HOST}:${PORT}`);
+    console.log(`Transparent OBS Output URL: http://localhost:${PORT}/output`);
+});
+//# sourceMappingURL=index.js.map

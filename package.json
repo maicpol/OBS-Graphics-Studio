@@ -1,0 +1,22 @@
+{
+  "name": "obs-graphics-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Professional Broadcast Graphics Designer and Live Production Controller for OBS Studio",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,controller -c blue,green \"npm run dev -w @ogs/server\" \"npm run dev -w @ogs/controller\"",
+    "build": "npm run build -w @ogs/shared && npm run build -w @ogs/animation-engine && npm run build -w @ogs/obs-integration && npm run build -w @ogs/controller && npm run build -w @ogs/server",
+    "start": "npm run start -w @ogs/server",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "typescript": "^5.4.5",
+    "vitest": "^1.6.0"
+  }
+}

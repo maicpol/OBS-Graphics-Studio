@@ -1,0 +1,20 @@
+{
+  "name": "@ogs/obs-integration",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@ogs/shared": "*",
+    "obs-websocket-js": "^5.0.5"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

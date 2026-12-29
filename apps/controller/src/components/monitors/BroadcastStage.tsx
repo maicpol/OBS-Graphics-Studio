@@ -1,0 +1,552 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AnimationLifecycleController,
+  compileEntranceAnimation,
+  compileExitAnimation,
+  compileShowAnimation,
+} from '@ogs/animation-engine';
+import type {
+  AnimationLifecycleState,
+  GraphicElement,
+  LowerThirdData,
+  Resolution,
+} from '@ogs/shared';
+
+export interface ActiveCommand {
+  target: 'VISIBLE' | 'HIDDEN';
+  seq: number;
+  forceImmediate?: boolean;
+}
+
+interface BroadcastStageProps {
+  elements: GraphicElement[];
+  resolution: Resolution;
+  activeStates?: Record<string, ActiveCommand>;
+  mode: 'editor' | 'preview' | 'program' | 'output';
+  transparent?: boolean;
+  showSafeAreas?: boolean;
+  showGrid?: boolean;
+  gridSize?: number;
+  selectedIds?: string[];
+  className?: string;
+  onSelectElement?: (id: string, multi: boolean) => void;
+  onPointerDownElement?: (e: React.PointerEvent, el: GraphicElement) => void;
+  onResizeHandleDown?: (e: React.PointerEvent, el: GraphicElement, handle: string) => void;
+}
+
+const REF_W = 1920;
+const REF_H = 1080;
+
+const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLifecycleState }> = ({
+  data,
+  lifecycle,
+}) => {
+  const showLightSweep = lifecycle === 'EMPHASIZING';
+  const accent = data.accentColor || '#3b82f6';
+  const bg = data.backgroundColor || 'rgba(15, 23, 42, 0.92)';
+  const textCol = data.textColor || '#ffffff';
+  const subCol = data.subtitleColor || '#cbd5e1';
+
+  return (
+    <div
+      className="relative w-full h-full flex items-stretch overflow-hidden"
+      style={{
+        backgroundColor: data.layoutVariant === 'minimal' ? bg : bg,
+        borderRadius:
+          data.layoutVariant === 'ribbon'
+            ? '6px 40px 40px 6px'
+            : data.layoutVariant === 'card'
+              ? '16px'
+              : '10px',
+        boxShadow: '0 14px 40px rgba(0,0,0,0.45)',
+        border:
+          data.layoutVariant === 'card'
+            ? `2px solid ${accent}`
+            : data.layoutVariant === 'minimal'
+              ? '1px solid rgba(255,255,255,0.12)'
+              : '1px solid rgba(255,255,255,0.08)',
+      }}
+    >
+      {/* Accent bar */}
+      <div
+        className="shrink-0"
+        style={{
+          width: data.layoutVariant === 'split' ? '14px' : '10px',
+          background: `linear-gradient(180deg, ${accent}, ${data.secondaryColor || accent})`,
+        }}
+      />
+
+      {/* Optional logo */}
+      {data.showLogo && (
+        <div
+          className="shrink-0 flex items-center justify-center px-4"
+          style={{
+            backgroundColor: 'rgba(0,0,0,0.18)',
+            borderRight: '1px solid rgba(255,255,255,0.08)',
+          }}
+        >
+          {data.logoUrl ? (
+            <img src={data.logoUrl} alt="Logo" className="w-20 h-20 object-contain rounded-full" />
+          ) : (
+            <div
+              className="w-20 h-20 rounded-full flex items-center justify-center text-2xl font-bold"
+              style={{
+                backgroundColor: data.secondaryColor || 'rgba(59,130,246,0.25)',
+                border: `2px solid ${accent}`,
+                color: textCol,
+              }}
+            >
+              ✝
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Text block */}
+      <div className="flex-1 flex flex-col justify-center px-7 py-3 min-w-0">
+        {data.eventTitle && data.layoutVariant !== 'minimal' && (
+          <div
+            className="uppercase tracking-[0.18em] font-semibold mb-1 truncate"
+            style={{ fontSize: '15px', color: accent }}
+          >
+            {data.eventTitle}
+          </div>
+        )}
+        <div
+          className="font-bold leading-tight truncate"
+          style={{
+            fontSize: '42px',
+            color: textCol,
+            fontFamily:
+              data.layoutVariant === 'minimal'
+                ? 'Georgia, serif'
+                : 'Inter, system-ui, sans-serif',
+          }}
+        >
+          {data.mainTitle || data.speakerName || 'Title'}
+        </div>
+        <div
+          className="font-medium mt-1 truncate"
+          style={{ fontSize: '23px', color: subCol }}
+        >
+          {data.subtitle || data.speakerDesignation || ''}
+        </div>
+      </div>
+
+      {/* Subtle light sweep overlay during SHOW animation */}
+      {showLightSweep && (
+        <div
+          className="pointer-events-none absolute inset-y-0 w-36"
+          style={{
+            background:
+              'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
+            animation: 'ogsLightSweep 4.5s ease-in-out infinite',
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+interface StageItemProps {
+  element: GraphicElement;
+  command?: ActiveCommand;
+  mode: BroadcastStageProps['mode'];
+  isSelected: boolean;
+  onSelectElement?: (id: string, multi: boolean) => void;
+  onPointerDownElement?: (e: React.PointerEvent, el: GraphicElement) => void;
+  onResizeHandleDown?: (e: React.PointerEvent, el: GraphicElement, handle: string) => void;
+}
+
+const StageItem: React.FC<StageItemProps> = ({
+  element,
+  command,
+  mode,
+  isSelected,
+  onSelectElement,
+  onPointerDownElement,
+  onResizeHandleDown,
+}) => {
+  const animRef = useRef<HTMLDivElement | null>(null);
+  const activeWebAnim = useRef<Animation | null>(null);
+  const fsmRef = useRef<AnimationLifecycleController>(new AnimationLifecycleController());
+  const lastSeqRef = useRef<number>(-1);
+
+  const [lifecycle, setLifecycle] = useState<AnimationLifecycleState>(
+    mode === 'editor' ? (element.visible ? 'VISIBLE' : 'HIDDEN') : 'HIDDEN'
+  );
+
+  // Subscribe to lifecycle transitions
+  useEffect(() => {
+    const fsm = fsmRef.current;
+    const unsub = fsm.subscribe((_id, transition) => {
+      setLifecycle(transition.state);
+    });
+    return () => {
+      unsub();
+      fsm.dispose();
+    };
+  }, []);
+
+  // React to SHOW/HIDE commands in preview, program, and output modes
+  useEffect(() => {
+    if (mode === 'editor') {
+      setLifecycle(element.visible ? 'VISIBLE' : 'HIDDEN');
+      return;
+    }
+
+    const effectiveCmd: ActiveCommand = command ?? {
+      target: element.visible ? 'VISIBLE' : 'HIDDEN',
+      seq: 0,
+    };
+
+    if (effectiveCmd.seq === lastSeqRef.current) return;
+    lastSeqRef.current = effectiveCmd.seq;
+
+    const fsm = fsmRef.current;
+    if (effectiveCmd.target === 'VISIBLE') {
+      fsm.triggerShow(element.id, element.animation, effectiveCmd.forceImmediate);
+    } else {
+      fsm.triggerHide(element.id, element.animation, effectiveCmd.forceImmediate);
+    }
+  }, [command, element.id, element.visible, element.animation, mode]);
+
+  // Execute real Web Animations API keyframes whenever lifecycle phase changes
+  useEffect(() => {
+    if (mode === 'editor') return;
+    const node = animRef.current;
+    if (!node) return;
+
+    // Cancel previous running Web Animation cleanly
+    if (activeWebAnim.current) {
+      activeWebAnim.current.cancel();
+      activeWebAnim.current = null;
+    }
+
+    if (lifecycle === 'ENTERING' && element.animation.entrance.enabled) {
+      const compiled = compileEntranceAnimation(element.animation.entrance);
+      activeWebAnim.current = node.animate(compiled.keyframes, compiled.options);
+    } else if (lifecycle === 'EMPHASIZING' && element.animation.show.enabled && !element.animation.show.paused) {
+      const compiled = compileShowAnimation(element.animation.show);
+      activeWebAnim.current = node.animate(compiled.keyframes, compiled.options);
+    } else if (lifecycle === 'EXITING' && element.animation.exit.enabled) {
+      const compiled = compileExitAnimation(element.animation.exit);
+      activeWebAnim.current = node.animate(compiled.keyframes, compiled.options);
+    }
+
+    return () => {
+      if (activeWebAnim.current) {
+        activeWebAnim.current.cancel();
+        activeWebAnim.current = null;
+      }
+    };
+  }, [lifecycle, element.animation, mode]);
+
+  if (mode !== 'editor' && lifecycle === 'HIDDEN') {
+    return null;
+  }
+
+  const st = element.style;
+  const bgStyle =
+    st.fillType === 'transparent'
+      ? 'transparent'
+      : st.fillType === 'gradient'
+        ? `linear-gradient(${st.gradientAngle ?? 135}deg, ${st.fill}, ${st.gradientEnd ?? '#1e3a8a'})`
+        : st.fill;
+
+  const boxShadow = [
+    st.shadowEnabled
+      ? `${st.shadowOffsetX}px ${st.shadowOffsetY}px ${st.shadowBlur}px ${st.shadowColor}`
+      : '',
+    st.glowEnabled ? `0 0 ${st.glowIntensity}px ${st.glowColor}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: `${element.x}px`,
+        top: `${element.y}px`,
+        width: `${element.width}px`,
+        height: `${element.height}px`,
+        zIndex: element.zIndex,
+        transform: `rotate(${element.rotation}deg) scale(${element.scaleX}, ${element.scaleY})`,
+        transformOrigin: `${element.anchorX * 100}% ${element.anchorY * 100}%`,
+        opacity: mode === 'editor' && !element.visible ? 0.28 : st.opacity,
+        cursor: mode === 'editor' ? (element.locked ? 'not-allowed' : 'move') : 'default',
+      }}
+      onPointerDown={(e) => {
+        if (mode !== 'editor') return;
+        e.stopPropagation();
+        onSelectElement?.(element.id, e.shiftKey);
+        if (!element.locked) onPointerDownElement?.(e, element);
+      }}
+    >
+      {/* Inner animated wrapper so position transforms and animation transforms never conflict */}
+      <div
+        ref={animRef}
+        className="w-full h-full will-change-transform"
+        style={{
+          filter: st.blur > 0 ? `blur(${st.blur}px)` : undefined,
+        }}
+      >
+        {element.type === 'lower_third' && element.lowerThird ? (
+          <LowerThirdContent data={element.lowerThird} lifecycle={lifecycle} />
+        ) : element.type === 'logo' || element.type === 'svg' ? (
+          <div
+            className="w-full h-full flex items-center justify-center"
+            style={{ filter: boxShadow ? `drop-shadow(0 6px 14px ${st.shadowColor})` : undefined }}
+          >
+            {element.src ? (
+              <img
+                src={element.src}
+                alt={element.name}
+                className="w-full h-full object-contain pointer-events-none select-none"
+              />
+            ) : element.svgContent ? (
+              <div
+                className="w-full h-full pointer-events-none select-none"
+                dangerouslySetInnerHTML={{ __html: element.svgContent }}
+              />
+            ) : (
+              <div className="w-full h-full rounded-full border-2 border-dashed border-blue-400/60 flex items-center justify-center text-blue-300 text-xl font-bold">
+                LOGO
+              </div>
+            )}
+          </div>
+        ) : element.type === 'image' ? (
+          <img
+            src={element.src}
+            alt={element.name}
+            className="w-full h-full object-cover pointer-events-none select-none"
+            style={{
+              borderRadius: `${st.borderRadius}px`,
+              border: st.borderWidth ? `${st.borderWidth}px solid ${st.borderColor}` : undefined,
+              boxShadow: boxShadow || undefined,
+            }}
+          />
+        ) : element.type === 'video' && element.src ? (
+          <video
+            src={element.src}
+            autoPlay
+            loop
+            muted
+            playsInline
+            className="w-full h-full object-cover pointer-events-none"
+            style={{
+              borderRadius: `${st.borderRadius}px`,
+              border: st.borderWidth ? `${st.borderWidth}px solid ${st.borderColor}` : undefined,
+            }}
+          />
+        ) : element.type === 'presentation_frame' || element.type === 'slideshow_frame' ? (
+          <div
+            className="w-full h-full flex flex-col items-center justify-center relative overflow-hidden"
+            style={{
+              backgroundColor: mode === 'output' ? 'transparent' : st.fill,
+              borderRadius: `${st.borderRadius}px`,
+              border: `${Math.max(2, st.borderWidth)}px solid ${st.borderColor}`,
+              boxShadow: boxShadow || undefined,
+            }}
+          >
+            {mode !== 'output' && (
+              <div className="text-center px-8 py-4 rounded-xl bg-slate-950/75 border border-white/10">
+                <div className="text-blue-400 text-sm uppercase tracking-[0.2em] font-semibold">
+                  Live Presentation Capture Frame
+                </div>
+                <div className="text-white text-2xl font-bold mt-2">
+                  {element.obsBinding?.sourceName || 'No OBS Source Assigned'}
+                </div>
+                <div className="text-slate-400 text-base mt-1">
+                  {element.obsBinding?.sceneName
+                    ? `OBS Scene: ${element.obsBinding.sceneName} • Synced transform`
+                    : 'Assign a Window/Display Capture source in OBS Connection'}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : element.type === 'circle' ? (
+          <div
+            className="w-full h-full rounded-full"
+            style={{
+              background: bgStyle,
+              border: st.borderWidth ? `${st.borderWidth}px solid ${st.borderColor}` : undefined,
+              boxShadow: boxShadow || undefined,
+            }}
+          />
+        ) : element.type === 'line' ? (
+          <div
+            className="w-full"
+            style={{
+              height: `${Math.max(2, st.borderWidth || 4)}px`,
+              background: st.borderColor || st.fill,
+              marginTop: `${element.height / 2}px`,
+            }}
+          />
+        ) : element.type === 'text' ? (
+          <div
+            className="w-full h-full flex items-center px-6 py-3 whitespace-pre-line overflow-hidden"
+            style={{
+              background: bgStyle,
+              borderRadius: `${st.borderRadius}px`,
+              border: st.borderWidth ? `${st.borderWidth}px solid ${st.borderColor}` : undefined,
+              boxShadow: boxShadow || undefined,
+              color: st.textColor,
+              fontFamily: st.fontFamily,
+              fontSize: `${st.fontSize}px`,
+              fontWeight: st.fontWeight,
+              fontStyle: st.fontStyle,
+              textAlign: st.textAlign,
+              justifyContent:
+                st.textAlign === 'center'
+                  ? 'center'
+                  : st.textAlign === 'right'
+                    ? 'flex-end'
+                    : 'flex-start',
+              letterSpacing: `${st.letterSpacing}px`,
+              lineHeight: st.lineHeight,
+              textTransform: st.textTransform,
+            }}
+          >
+            {element.text || element.name}
+          </div>
+        ) : (
+          <div
+            className="w-full h-full"
+            style={{
+              background: bgStyle,
+              borderRadius: `${st.borderRadius}px`,
+              border: st.borderWidth ? `${st.borderWidth}px solid ${st.borderColor}` : undefined,
+              boxShadow: boxShadow || undefined,
+            }}
+          />
+        )}
+      </div>
+
+      {/* Editor selection box and resize handles */}
+      {mode === 'editor' && isSelected && (
+        <div className="pointer-events-none absolute -inset-0.5 border-2 border-blue-400 rounded-sm">
+          {!element.locked &&
+            ['nw', 'ne', 'sw', 'se'].map((handle) => (
+              <div
+                key={handle}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  onResizeHandleDown?.(e, element, handle);
+                }}
+                className="pointer-events-auto absolute w-4 h-4 bg-white border-2 border-blue-600 rounded-sm"
+                style={{
+                  top: handle.includes('n') ? '-8px' : undefined,
+                  bottom: handle.includes('s') ? '-8px' : undefined,
+                  left: handle.includes('w') ? '-8px' : undefined,
+                  right: handle.includes('e') ? '-8px' : undefined,
+                  cursor: `${handle}-resize`,
+                }}
+              />
+            ))}
+          <div className="absolute -top-7 left-0 bg-blue-600 text-white text-xs px-2 py-0.5 rounded font-medium whitespace-nowrap">
+            {element.name}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const BroadcastStage: React.FC<BroadcastStageProps> = ({
+  elements,
+  activeStates,
+  mode,
+  transparent = false,
+  showSafeAreas = false,
+  showGrid = false,
+  gridSize = 40,
+  selectedIds = [],
+  className = '',
+  onSelectElement,
+  onPointerDownElement,
+  onResizeHandleDown,
+}) => {
+  const outerRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(0.5);
+
+  useEffect(() => {
+    const el = outerRef.current;
+    if (!el) return;
+    const updateScale = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setScale(Math.min(rect.width / REF_W, rect.height / REF_H));
+      }
+    };
+    updateScale();
+    const ro = new ResizeObserver(updateScale);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const sorted = [...elements].sort((a, b) => a.zIndex - b.zIndex);
+
+  return (
+    <div
+      ref={outerRef}
+      className={`relative w-full h-full flex items-center justify-center overflow-hidden ${
+        transparent ? 'bg-transparent' : mode === 'editor' ? 'checker-bg' : 'bg-black/40'
+      } ${className}`}
+      onPointerDown={() => {
+        if (mode === 'editor') onSelectElement?.('', false);
+      }}
+    >
+      <div
+        className="relative shrink-0 overflow-hidden"
+        style={{
+          width: `${REF_W}px`,
+          height: `${REF_H}px`,
+          transform: `scale(${scale})`,
+          transformOrigin: 'center center',
+        }}
+      >
+        {/* Optional grid overlay in editor */}
+        {mode === 'editor' && showGrid && (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundImage:
+                'linear-gradient(to right, rgba(59,130,246,0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(59,130,246,0.14) 1px, transparent 1px)',
+              backgroundSize: `${gridSize * 2}px ${gridSize * 2}px`,
+            }}
+          />
+        )}
+
+        {/* Broadcast elements */}
+        {sorted.map((el) => (
+          <StageItem
+            key={el.id}
+            element={el}
+            command={activeStates?.[el.id]}
+            mode={mode}
+            isSelected={selectedIds.includes(el.id)}
+            onSelectElement={onSelectElement}
+            onPointerDownElement={onPointerDownElement}
+            onResizeHandleDown={onResizeHandleDown}
+          />
+        ))}
+
+        {/* Broadcast Title/Action Safe-Area guides */}
+        {mode === 'editor' && showSafeAreas && (
+          <>
+            <div
+              className="pointer-events-none absolute border border-dashed border-emerald-400/40"
+              style={{ inset: '5%' }}
+            />
+            <div
+              className="pointer-events-none absolute border border-dashed border-amber-400/45"
+              style={{ inset: '10%' }}
+            />
+          </>
+        )}
+      </div>
+    </div>
+  );
+};

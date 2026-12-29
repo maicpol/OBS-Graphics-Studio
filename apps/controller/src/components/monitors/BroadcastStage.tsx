@@ -395,14 +395,30 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
   const textCol = data.textColor || '#ffffff';
   const subCol = data.subtitleColor || '#cbd5e1';
 
+  const pos = data.position ?? 'bottom-left';
+  const isRight = pos === 'bottom-right';
+  const isCenter = pos === 'bottom-center';
+  const effectiveAlign = data.textAlign ?? (isCenter ? 'center' : isRight ? 'right' : 'left');
+
+  const titleFont =
+    data.titleFontFamily ||
+    (data.layoutVariant === 'minimal' ? 'Georgia, serif' : 'Inter, system-ui, sans-serif');
+  const subtitleFont = data.subtitleFontFamily || titleFont;
+
   return (
     <div
-      className="relative w-full h-full flex items-stretch overflow-hidden"
+      className={`relative w-full h-full flex items-stretch overflow-hidden ${
+        isRight ? 'flex-row-reverse' : 'flex-row'
+      }`}
       style={{
-        backgroundColor: data.layoutVariant === 'minimal' ? bg : bg,
+        backgroundColor: bg,
         borderRadius:
           data.layoutVariant === 'ribbon'
-            ? '6px 40px 40px 6px'
+            ? isRight
+              ? '40px 6px 6px 40px'
+              : isCenter
+                ? '40px'
+                : '6px 40px 40px 6px'
             : data.layoutVariant === 'card'
               ? '16px'
               : '10px',
@@ -413,16 +429,19 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
             : data.layoutVariant === 'minimal'
               ? '1px solid rgba(255,255,255,0.12)'
               : '1px solid rgba(255,255,255,0.08)',
+        borderBottom: isCenter ? `4px solid ${accent}` : undefined,
       }}
     >
-      {/* Accent bar */}
-      <div
-        className="shrink-0"
-        style={{
-          width: data.layoutVariant === 'split' ? '14px' : '10px',
-          background: `linear-gradient(180deg, ${accent}, ${data.secondaryColor || accent})`,
-        }}
-      />
+      {/* Accent bar (left/right for edge-aligned lower thirds; bottom strip for centered) */}
+      {!isCenter && (
+        <div
+          className="shrink-0"
+          style={{
+            width: data.layoutVariant === 'split' ? '14px' : '10px',
+            background: `linear-gradient(180deg, ${accent}, ${data.secondaryColor || accent})`,
+          }}
+        />
+      )}
 
       {/* Optional logo */}
       {data.showLogo && (
@@ -430,7 +449,8 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
           className="shrink-0 flex items-center justify-center px-4"
           style={{
             backgroundColor: 'rgba(0,0,0,0.18)',
-            borderRight: '1px solid rgba(255,255,255,0.08)',
+            borderRight: !isRight ? '1px solid rgba(255,255,255,0.08)' : undefined,
+            borderLeft: isRight ? '1px solid rgba(255,255,255,0.08)' : undefined,
           }}
         >
           {data.logoUrl ? (
@@ -471,7 +491,10 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
       )}
 
       {/* Text block */}
-      <div className="flex-1 flex flex-col justify-center px-7 py-3 min-w-0">
+      <div
+        className="flex-1 flex flex-col justify-center px-7 py-3 min-w-0"
+        style={{ textAlign: effectiveAlign }}
+      >
         {data.eventTitle && data.layoutVariant !== 'minimal' && (
           <div
             className="uppercase tracking-[0.18em] font-semibold mb-1 truncate"
@@ -481,21 +504,30 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
           </div>
         )}
         <div
-          className="font-bold leading-tight truncate"
+          className="leading-tight truncate"
           style={{
-            fontSize: '42px',
+            fontSize: `${data.titleFontSize ?? 42}px`,
+            fontWeight: data.titleFontWeight ?? 700,
+            fontStyle: data.titleFontStyle ?? 'normal',
+            fontFamily: titleFont,
+            textTransform: data.titleTextTransform ?? 'none',
+            letterSpacing: `${data.titleLetterSpacing ?? 0}px`,
             color: textCol,
-            fontFamily:
-              data.layoutVariant === 'minimal'
-                ? 'Georgia, serif'
-                : 'Inter, system-ui, sans-serif',
           }}
         >
           {data.mainTitle || data.speakerName || 'Title'}
         </div>
         <div
-          className="font-medium mt-1 truncate"
-          style={{ fontSize: '23px', color: subCol }}
+          className="mt-1 truncate"
+          style={{
+            fontSize: `${data.subtitleFontSize ?? 23}px`,
+            fontWeight: data.subtitleFontWeight ?? 500,
+            fontStyle: data.subtitleFontStyle ?? 'normal',
+            fontFamily: subtitleFont,
+            textTransform: data.subtitleTextTransform ?? 'none',
+            letterSpacing: `${data.subtitleLetterSpacing ?? 0}px`,
+            color: subCol,
+          }}
         >
           {data.subtitle || data.speakerDesignation || ''}
         </div>

@@ -3,6 +3,7 @@ import { Sliders, Sparkles, Type as TypeIcon, Radio } from 'lucide-react';
 import { getActiveLayout, useStudioStore } from '../../store/useStudioStore';
 import { AnimationInspector } from '../animation/AnimationInspector';
 import { DirectCaptureControls } from '../obs/DirectCaptureControls';
+import { BROADCAST_FONTS, FONT_WEIGHTS } from '../../lib/fonts';
 
 export const PropertiesPanel: React.FC = () => {
   const [tab, setTab] = useState<'design' | 'animation'>('design');
@@ -201,11 +202,11 @@ export const PropertiesPanel: React.FC = () => {
               </div>
             )}
 
-            {/* Text Content */}
+            {/* Text Content & Full Typography */}
             {element.type === 'text' && (
               <div className="space-y-2 pt-2 border-t border-[#1f2b42]">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Text Content
+                  Text &amp; Typography
                 </div>
                 <textarea
                   rows={3}
@@ -213,15 +214,46 @@ export const PropertiesPanel: React.FC = () => {
                   onChange={(e) => updateElement(element.id, { text: e.target.value })}
                   className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1.5 text-slate-100"
                 />
+                <select
+                  value={element.style.fontFamily}
+                  onChange={(e) => updateStyle({ fontFamily: e.target.value })}
+                  className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1.5 text-slate-100"
+                >
+                  {BROADCAST_FONTS.map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  value={element.style.fontFamily}
+                  onChange={(e) => updateStyle({ fontFamily: e.target.value })}
+                  placeholder="Custom installed font name..."
+                  className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-[11px] text-slate-100"
+                />
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[10px] text-slate-400 mb-0.5">Font Size</label>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">Size (px)</label>
                     <input
                       type="number"
                       value={element.style.fontSize}
                       onChange={(e) => updateStyle({ fontSize: Number(e.target.value) })}
                       className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-slate-100"
                     />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">Weight</label>
+                    <select
+                      value={element.style.fontWeight}
+                      onChange={(e) => updateStyle({ fontWeight: Number(e.target.value) })}
+                      className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-slate-100"
+                    >
+                      {FONT_WEIGHTS.map((w) => (
+                        <option key={w.value} value={w.value}>
+                          {w.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div>
                     <label className="block text-[10px] text-slate-400 mb-0.5">Align</label>
@@ -237,6 +269,65 @@ export const PropertiesPanel: React.FC = () => {
                       <option value="right">Right</option>
                     </select>
                   </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">Case</label>
+                    <select
+                      value={element.style.textTransform}
+                      onChange={(e) =>
+                        updateStyle({
+                          textTransform: e.target.value as 'none' | 'uppercase' | 'lowercase' | 'capitalize',
+                        })
+                      }
+                      className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-slate-100"
+                    >
+                      <option value="none">Normal</option>
+                      <option value="uppercase">UPPERCASE</option>
+                      <option value="capitalize">Capitalize</option>
+                      <option value="lowercase">lowercase</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">Letter Spacing</label>
+                    <input
+                      type="number"
+                      step={0.5}
+                      value={element.style.letterSpacing}
+                      onChange={(e) => updateStyle({ letterSpacing: Number(e.target.value) })}
+                      className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">Line Height</label>
+                    <input
+                      type="number"
+                      step={0.05}
+                      min={0.8}
+                      max={3}
+                      value={element.style.lineHeight}
+                      onChange={(e) => updateStyle({ lineHeight: Number(e.target.value) })}
+                      className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-slate-100"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <label className="flex items-center gap-1.5 cursor-pointer text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={element.style.fontStyle === 'italic'}
+                      onChange={(e) =>
+                        updateStyle({ fontStyle: e.target.checked ? 'italic' : 'normal' })
+                      }
+                      className="accent-purple-500"
+                    />
+                    Italic
+                  </label>
+                  <input
+                    type="color"
+                    value={element.style.textColor}
+                    onChange={(e) => updateStyle({ textColor: e.target.value })}
+                    className="ml-auto w-8 h-6 rounded cursor-pointer bg-transparent"
+                    title="Text Color"
+                  />
                 </div>
               </div>
             )}

@@ -251,7 +251,25 @@ export interface LowerThirdData {
   autoHideDuration?: number; // seconds to remain visible before Exit animation
   programPart?: string; // e.g. Opening, Sermon, Special Music
   cueOrder?: number;
+  // Position preset
+  position?: LowerThirdPosition;
+  // Full typography customization
+  titleFontFamily?: string;
+  titleFontSize?: number;
+  titleFontWeight?: number;
+  titleFontStyle?: 'normal' | 'italic';
+  titleTextTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+  titleLetterSpacing?: number;
+  subtitleFontFamily?: string;
+  subtitleFontSize?: number;
+  subtitleFontWeight?: number;
+  subtitleFontStyle?: 'normal' | 'italic';
+  subtitleTextTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+  subtitleLetterSpacing?: number;
+  textAlign?: 'left' | 'center' | 'right';
 }
+
+export type LowerThirdPosition = 'bottom-left' | 'bottom-center' | 'bottom-right';
 
 export type LogoColorMode =
   | 'original'
@@ -500,6 +518,11 @@ export interface HymnFileInfo {
 
 export interface HymnalCaptionStyle {
   fontSize: number;
+  fontWeight?: number;
+  fontStyle?: 'normal' | 'italic';
+  textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+  letterSpacing?: number;
+  lineHeight?: number;
   textColor: string;
   accentColor: string;
   backgroundColor: string;

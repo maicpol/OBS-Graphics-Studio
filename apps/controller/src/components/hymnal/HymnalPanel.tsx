@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { HymnalState, HymnFileInfo } from '@ogs/shared';
 import { getStudioSocket } from '../../lib/socket';
+import { BROADCAST_FONTS, FONT_WEIGHTS } from '../../lib/fonts';
 
 export const HymnalPanel: React.FC = () => {
   const [state, setState] = useState<HymnalState | null>(null);
@@ -404,6 +405,70 @@ export const HymnalPanel: React.FC = () => {
             <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
               OBS Overlay Style
             </div>
+            <div>
+              <label className="block text-[10px] text-slate-400 mb-0.5">Font Family</label>
+              <select
+                value={state.style.fontFamily}
+                onChange={(e) =>
+                  sendControl('setStyle', { style: { fontFamily: e.target.value } })
+                }
+                className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-[11px] text-white"
+              >
+                {BROADCAST_FONTS.map((f) => (
+                  <option key={f.value} value={f.value}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+              <input
+                value={state.style.fontFamily}
+                onChange={(e) =>
+                  sendControl('setStyle', { style: { fontFamily: e.target.value } })
+                }
+                placeholder="Custom font name..."
+                className="w-full mt-1 bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-[10px] text-white"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <select
+                value={state.style.fontWeight ?? 700}
+                onChange={(e) =>
+                  sendControl('setStyle', { style: { fontWeight: Number(e.target.value) } })
+                }
+                className="bg-[#161e2e] border border-[#283652] rounded px-1.5 py-1 text-[10px] text-white"
+              >
+                {FONT_WEIGHTS.map((w) => (
+                  <option key={w.value} value={w.value}>
+                    {w.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={state.style.textTransform ?? 'none'}
+                onChange={(e) =>
+                  sendControl('setStyle', { style: { textTransform: e.target.value } })
+                }
+                className="bg-[#161e2e] border border-[#283652] rounded px-1.5 py-1 text-[10px] text-white"
+              >
+                <option value="none">Normal</option>
+                <option value="uppercase">UPPERCASE</option>
+                <option value="capitalize">Capitalize</option>
+                <option value="lowercase">lowercase</option>
+              </select>
+            </div>
+            <label className="flex items-center gap-2 cursor-pointer text-slate-300">
+              <input
+                type="checkbox"
+                checked={state.style.fontStyle === 'italic'}
+                onChange={(e) =>
+                  sendControl('setStyle', {
+                    style: { fontStyle: e.target.checked ? 'italic' : 'normal' },
+                  })
+                }
+                className="accent-purple-500"
+              />
+              Italic lyrics
+            </label>
             <div>
               <label className="block text-[10px] text-slate-400 mb-0.5">
                 Font Size ({state.style.fontSize}px)

@@ -6,7 +6,9 @@ import {
   LOWER_THIRD_TEMPLATES,
   type GraphicElement,
   type LogoColorMode,
+  type LowerThirdPosition,
 } from '@ogs/shared';
+import { BROADCAST_FONTS, FONT_WEIGHTS } from '../../lib/fonts';
 import { api } from '../../lib/api';
 import { getActiveLayout, getActiveProgram, useStudioStore } from '../../store/useStudioStore';
 import { BroadcastStage } from '../monitors/BroadcastStage';
@@ -74,6 +76,22 @@ export const LowerThirdDesigner: React.FC = () => {
     };
     addElement(el);
     setSelectedId(id);
+  };
+
+  const applyPosition = (lt: GraphicElement, pos: LowerThirdPosition) => {
+    const x =
+      pos === 'bottom-left'
+        ? 96
+        : pos === 'bottom-center'
+          ? Math.round((1920 - lt.width) / 2)
+          : Math.round(1920 - lt.width - 96);
+    const y = 840;
+    const textAlign = pos === 'bottom-center' ? 'center' : pos === 'bottom-right' ? 'right' : 'left';
+    updateElement(lt.id, {
+      x,
+      y,
+      lowerThird: { ...lt.lowerThird!, position: pos, textAlign },
+    });
   };
 
   const handleDuplicate = (lt: GraphicElement) => {
@@ -381,6 +399,258 @@ export const LowerThirdDesigner: React.FC = () => {
                       </option>
                     ))}
                   </select>
+                </div>
+              </div>
+
+              {/* Lower Third Position (Bottom-Left / Bottom-Center / Bottom-Right) */}
+              <div className="p-2.5 rounded-lg bg-[#0b101b] border border-[#1f2b42] space-y-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-blue-300">
+                  Screen Position
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([
+                    { id: 'bottom-left', label: 'Bottom Left' },
+                    { id: 'bottom-center', label: 'Bottom Center' },
+                    { id: 'bottom-right', label: 'Bottom Right' },
+                  ] as const).map((opt) => {
+                    const active = (activeLT.lowerThird?.position ?? 'bottom-left') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        onClick={() => applyPosition(activeLT, opt.id)}
+                        className={`py-1.5 rounded-lg text-[10px] font-bold border transition-colors ${
+                          active
+                            ? 'bg-blue-600 border-blue-400 text-white'
+                            : 'bg-[#161e2e] border-[#283652] text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Full Font Customization */}
+              <div className="p-2.5 rounded-lg bg-[#0b101b] border border-[#1f2b42] space-y-2">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-purple-300">
+                  Typography (Fully Customizable)
+                </div>
+
+                {/* Title Font */}
+                <div className="space-y-1.5">
+                  <div className="text-[10px] text-slate-400 font-semibold">Title Font</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <select
+                      value={activeLT.lowerThird.titleFontFamily ?? 'Inter, system-ui, sans-serif'}
+                      onChange={(e) =>
+                        updateElement(activeLT.id, {
+                          lowerThird: { ...activeLT.lowerThird!, titleFontFamily: e.target.value },
+                        })
+                      }
+                      className="bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-[10px] text-white"
+                    >
+                      {BROADCAST_FONTS.map((f) => (
+                        <option key={f.value} value={f.value}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      value={activeLT.lowerThird.titleFontFamily ?? ''}
+                      onChange={(e) =>
+                        updateElement(activeLT.id, {
+                          lowerThird: { ...activeLT.lowerThird!, titleFontFamily: e.target.value },
+                        })
+                      }
+                      placeholder="Custom font name..."
+                      className="bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-[10px] text-white"
+                    />
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    <input
+                      type="number"
+                      min={14}
+                      max={120}
+                      value={activeLT.lowerThird.titleFontSize ?? 42}
+                      onChange={(e) =>
+                        updateElement(activeLT.id, {
+                          lowerThird: {
+                            ...activeLT.lowerThird!,
+                            titleFontSize: Number(e.target.value),
+                          },
+                        })
+                      }
+                      title="Title Size (px)"
+                      className="bg-[#161e2e] border border-[#283652] rounded px-1.5 py-1 text-[10px] text-white font-mono"
+                    />
+                    <select
+                      value={activeLT.lowerThird.titleFontWeight ?? 700}
+                      onChange={(e) =>
+                        updateElement(activeLT.id, {
+                          lowerThird: {
+                            ...activeLT.lowerThird!,
+                            titleFontWeight: Number(e.target.value),
+                          },
+                        })
+                      }
+                      className="bg-[#161e2e] border border-[#283652] rounded px-1 py-1 text-[10px] text-white"
+                    >
+                      {FONT_WEIGHTS.map((w) => (
+                        <option key={w.value} value={w.value}>
+                          {w.value}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={activeLT.lowerThird.titleTextTransform ?? 'none'}
+                      onChange={(e) =>
+                        updateElement(activeLT.id, {
+                          lowerThird: {
+                            ...activeLT.lowerThird!,
+                            titleTextTransform: e.target.value as 'none' | 'uppercase' | 'lowercase' | 'capitalize',
+                          },
+                        })
+                      }
+                      className="bg-[#161e2e] border border-[#283652] rounded px-1 py-1 text-[10px] text-white"
+                    >
+                      <option value="none">Normal</option>
+                      <option value="uppercase">ABC</option>
+                      <option value="capitalize">Abc</option>
+                      <option value="lowercase">abc</option>
+                    </select>
+                    <button
+                      onClick={() =>
+                        updateElement(activeLT.id, {
+                          lowerThird: {
+                            ...activeLT.lowerThird!,
+                            titleFontStyle:
+                              activeLT.lowerThird!.titleFontStyle === 'italic' ? 'normal' : 'italic',
+                          },
+                        })
+                      }
+                      className={`rounded border text-[10px] font-serif italic ${
+                        activeLT.lowerThird.titleFontStyle === 'italic'
+                          ? 'bg-purple-600 border-purple-400 text-white'
+                          : 'bg-[#161e2e] border-[#283652] text-slate-300'
+                      }`}
+                    >
+                      Italic
+                    </button>
+                  </div>
+                </div>
+
+                {/* Subtitle Font */}
+                <div className="space-y-1.5 pt-1.5 border-t border-[#1f2b42]">
+                  <div className="text-[10px] text-slate-400 font-semibold">Subtitle Font</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <select
+                      value={
+                        activeLT.lowerThird.subtitleFontFamily ??
+                        activeLT.lowerThird.titleFontFamily ??
+                        'Inter, system-ui, sans-serif'
+                      }
+                      onChange={(e) =>
+                        updateElement(activeLT.id, {
+                          lowerThird: {
+                            ...activeLT.lowerThird!,
+                            subtitleFontFamily: e.target.value,
+                          },
+                        })
+                      }
+                      className="bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-[10px] text-white"
+                    >
+                      {BROADCAST_FONTS.map((f) => (
+                        <option key={f.value} value={f.value}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      value={activeLT.lowerThird.subtitleFontFamily ?? ''}
+                      onChange={(e) =>
+                        updateElement(activeLT.id, {
+                          lowerThird: {
+                            ...activeLT.lowerThird!,
+                            subtitleFontFamily: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="Custom font name..."
+                      className="bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-[10px] text-white"
+                    />
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    <input
+                      type="number"
+                      min={10}
+                      max={80}
+                      value={activeLT.lowerThird.subtitleFontSize ?? 23}
+                      onChange={(e) =>
+                        updateElement(activeLT.id, {
+                          lowerThird: {
+                            ...activeLT.lowerThird!,
+                            subtitleFontSize: Number(e.target.value),
+                          },
+                        })
+                      }
+                      title="Subtitle Size (px)"
+                      className="bg-[#161e2e] border border-[#283652] rounded px-1.5 py-1 text-[10px] text-white font-mono"
+                    />
+                    <select
+                      value={activeLT.lowerThird.subtitleFontWeight ?? 500}
+                      onChange={(e) =>
+                        updateElement(activeLT.id, {
+                          lowerThird: {
+                            ...activeLT.lowerThird!,
+                            subtitleFontWeight: Number(e.target.value),
+                          },
+                        })
+                      }
+                      className="bg-[#161e2e] border border-[#283652] rounded px-1 py-1 text-[10px] text-white"
+                    >
+                      {FONT_WEIGHTS.map((w) => (
+                        <option key={w.value} value={w.value}>
+                          {w.value}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      step={0.5}
+                      min={-2}
+                      max={20}
+                      value={activeLT.lowerThird.subtitleLetterSpacing ?? 0}
+                      onChange={(e) =>
+                        updateElement(activeLT.id, {
+                          lowerThird: {
+                            ...activeLT.lowerThird!,
+                            subtitleLetterSpacing: Number(e.target.value),
+                          },
+                        })
+                      }
+                      title="Letter Spacing (px)"
+                      className="bg-[#161e2e] border border-[#283652] rounded px-1.5 py-1 text-[10px] text-white font-mono"
+                    />
+                    <button
+                      onClick={() =>
+                        updateElement(activeLT.id, {
+                          lowerThird: {
+                            ...activeLT.lowerThird!,
+                            subtitleFontStyle:
+                              activeLT.lowerThird!.subtitleFontStyle === 'italic' ? 'normal' : 'italic',
+                          },
+                        })
+                      }
+                      className={`rounded border text-[10px] font-serif italic ${
+                        activeLT.lowerThird.subtitleFontStyle === 'italic'
+                          ? 'bg-purple-600 border-purple-400 text-white'
+                          : 'bg-[#161e2e] border-[#283652] text-slate-300'
+                      }`}
+                    >
+                      Italic
+                    </button>
+                  </div>
                 </div>
               </div>
 

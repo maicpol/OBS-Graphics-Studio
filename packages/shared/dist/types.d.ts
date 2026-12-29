@@ -140,7 +140,22 @@ export interface LowerThirdData {
     autoHideDuration?: number;
     programPart?: string;
     cueOrder?: number;
+    position?: LowerThirdPosition;
+    titleFontFamily?: string;
+    titleFontSize?: number;
+    titleFontWeight?: number;
+    titleFontStyle?: 'normal' | 'italic';
+    titleTextTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+    titleLetterSpacing?: number;
+    subtitleFontFamily?: string;
+    subtitleFontSize?: number;
+    subtitleFontWeight?: number;
+    subtitleFontStyle?: 'normal' | 'italic';
+    subtitleTextTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+    subtitleLetterSpacing?: number;
+    textAlign?: 'left' | 'center' | 'right';
 }
+export type LowerThirdPosition = 'bottom-left' | 'bottom-center' | 'bottom-right';
 export type LogoColorMode = 'original' | 'tint-accent' | 'tint-text' | 'tint-white' | 'tint-dark' | 'tint-primary';
 export interface ObsFrameBinding {
     sceneName: string;
@@ -348,6 +363,11 @@ export interface HymnFileInfo {
 }
 export interface HymnalCaptionStyle {
     fontSize: number;
+    fontWeight?: number;
+    fontStyle?: 'normal' | 'italic';
+    textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+    letterSpacing?: number;
+    lineHeight?: number;
     textColor: string;
     accentColor: string;
     backgroundColor: string;

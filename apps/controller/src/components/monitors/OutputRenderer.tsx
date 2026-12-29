@@ -120,6 +120,11 @@ export const OutputRenderer: React.FC = () => {
               className="font-bold whitespace-pre-line leading-snug"
               style={{
                 fontSize: `${hymnal.style.fontSize}px`,
+                fontWeight: hymnal.style.fontWeight ?? 700,
+                fontStyle: hymnal.style.fontStyle ?? 'normal',
+                textTransform: hymnal.style.textTransform ?? 'none',
+                letterSpacing: `${hymnal.style.letterSpacing ?? 0}px`,
+                lineHeight: hymnal.style.lineHeight ?? 1.25,
                 color: hymnal.style.textColor,
                 fontFamily: hymnal.style.fontFamily,
                 textShadow: '0 3px 12px rgba(0,0,0,0.75)',

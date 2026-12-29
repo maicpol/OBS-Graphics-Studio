@@ -121,11 +121,19 @@ export interface LowerThirdData {
     textColor: string;
     subtitleColor: string;
     logoUrl?: string;
+    logoColorMode?: LogoColorMode;
     showLogo: boolean;
     layoutVariant: 'classic' | 'modern' | 'minimal' | 'split' | 'card' | 'ribbon';
     componentOrder?: 'bar-title-sub' | 'logo-bar-title' | 'accent-bar-text';
     staggerDelay?: number;
+    autoShowEnabled?: boolean;
+    autoShowDelay?: number;
+    autoHideEnabled?: boolean;
+    autoHideDuration?: number;
+    programPart?: string;
+    cueOrder?: number;
 }
+export type LogoColorMode = 'original' | 'tint-accent' | 'tint-text' | 'tint-white' | 'tint-dark' | 'tint-primary';
 export interface ObsFrameBinding {
     sceneName: string;
     sourceName: string;
@@ -158,6 +166,7 @@ export interface GraphicElement {
     src?: string;
     svgContent?: string;
     logoRole?: 'church' | 'department' | 'event' | 'program' | 'sponsor';
+    logoColorMode?: LogoColorMode;
     lowerThird?: LowerThirdData;
     obsBinding?: ObsFrameBinding;
     style: ElementStyle;
@@ -259,8 +268,9 @@ export interface ObsStatus {
     reconnectAttempt?: number;
 }
 export interface TransitionConfig {
-    type: 'cut' | 'fade' | 'custom';
+    type: 'cut' | 'fade' | 'move' | 'custom';
     duration: number;
+    moveDirection?: 'left' | 'right' | 'top' | 'bottom' | 'center';
 }
 export interface StudioSettings {
     resolution: Resolution;

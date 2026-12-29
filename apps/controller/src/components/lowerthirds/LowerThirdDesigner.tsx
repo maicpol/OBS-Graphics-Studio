@@ -1,38 +1,53 @@
 import React, { useState } from 'react';
-import { Plus, Play, Square, Radio } from 'lucide-react';
+import { Plus, Play, Square, Radio, Upload, Copy, Trash2, Clock } from 'lucide-react';
 import {
   createDefaultAnimation,
   createDefaultStyle,
   LOWER_THIRD_TEMPLATES,
   type GraphicElement,
+  type LogoColorMode,
 } from '@ogs/shared';
-import { getActiveLayout, useStudioStore } from '../../store/useStudioStore';
+import { api } from '../../lib/api';
+import { getActiveLayout, getActiveProgram, useStudioStore } from '../../store/useStudioStore';
 import { BroadcastStage } from '../monitors/BroadcastStage';
 
+const LOGO_MODES: Array<{ value: LogoColorMode; label: string }> = [
+  { value: 'tint-accent', label: 'Adapt to Theme Accent' },
+  { value: 'tint-text', label: 'Adapt to Text Color' },
+  { value: 'tint-white', label: 'Pure White' },
+  { value: 'tint-dark', label: 'Dark Slate' },
+  { value: 'original', label: 'Original Logo Colors' },
+];
+
 export const LowerThirdDesigner: React.FC = () => {
+  const program = useStudioStore(getActiveProgram);
   const layout = useStudioStore(getActiveLayout);
   const addElement = useStudioStore((s) => s.addElement);
   const updateElement = useStudioStore((s) => s.updateElement);
+  const updateElementsBatch = useStudioStore((s) => s.updateElementsBatch);
   const previewElement = useStudioStore((s) => s.previewElement);
   const triggerLive = useStudioStore((s) => s.triggerLiveElement);
   const previewStates = useStudioStore((s) => s.previewStates);
+  const programOutput = useStudioStore((s) => s.programOutput);
   const settings = useStudioStore((s) => s.settings);
+  const refreshMedia = useStudioStore((s) => s.refreshMedia);
 
   const lowerThirds = (layout?.elements ?? []).filter((e) => e.type === 'lower_third');
   const [selectedId, setSelectedId] = useState<string>(lowerThirds[0]?.id ?? '');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const activeLT = lowerThirds.find((e) => e.id === selectedId) ?? lowerThirds[0];
 
-  const handleAddFromTemplate = (tplId: string) => {
-    const tpl = LOWER_THIRD_TEMPLATES.find((t) => t.id === tplId);
-    if (!tpl) return;
-    const id = `el-lt-${Date.now()}`;
+  const handleAddBlankOrTemplate = (tplId: string) => {
+    const tpl = LOWER_THIRD_TEMPLATES.find((t) => t.id === tplId) ?? LOWER_THIRD_TEMPLATES[0];
+    const id = `el-lt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const accent = program?.theme.accentColor ?? tpl.data.accentColor;
     const el: GraphicElement = {
       id,
-      name: `${tpl.name} Lower Third`,
+      name: `${layout?.name ?? 'Part'} • Entry ${lowerThirds.length + 1}`,
       type: 'lower_third',
-      visible: true,
+      visible: lowerThirds.length === 0,
       locked: false,
-      zIndex: 25,
+      zIndex: 20 + lowerThirds.length,
       x: 96,
       y: 840,
       width: 820,
@@ -42,7 +57,18 @@ export const LowerThirdDesigner: React.FC = () => {
       scaleY: 1,
       anchorX: 0,
       anchorY: 0.5,
-      lowerThird: { ...tpl.data },
+      lowerThird: {
+        ...tpl.data,
+        eventTitle: program?.name ?? tpl.data.eventTitle,
+        programPart: layout?.name ?? 'Main',
+        accentColor: accent,
+        logoColorMode: 'tint-accent',
+        autoShowEnabled: false,
+        autoShowDelay: 1.5,
+        autoHideEnabled: true,
+        autoHideDuration: 8,
+        cueOrder: lowerThirds.length + 1,
+      },
       style: createDefaultStyle({ fill: tpl.data.backgroundColor, borderRadius: 10 }),
       animation: createDefaultAnimation(),
     };
@@ -50,44 +76,97 @@ export const LowerThirdDesigner: React.FC = () => {
     setSelectedId(id);
   };
 
+  const handleDuplicate = (lt: GraphicElement) => {
+    const id = `el-lt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const copy: GraphicElement = {
+      ...(JSON.parse(JSON.stringify(lt)) as GraphicElement),
+      id,
+      name: `${lt.name} (Copy)`,
+      visible: false,
+    };
+    addElement(copy);
+    setSelectedId(id);
+  };
+
+  const handleDelete = (id: string) => {
+    updateElementsBatch((els) => els.filter((e) => e.id !== id), true);
+    if (selectedId === id) {
+      const next = lowerThirds.find((e) => e.id !== id);
+      setSelectedId(next?.id ?? '');
+    }
+  };
+
+  const handleUploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !activeLT?.lowerThird) return;
+    setUploadingLogo(true);
+    try {
+      const asset = await api.uploadMedia(file, 'Logos', 'lower-third,logo');
+      await refreshMedia();
+      updateElement(activeLT.id, {
+        lowerThird: {
+          ...activeLT.lowerThird,
+          showLogo: true,
+          logoUrl: asset.url,
+          logoColorMode: activeLT.lowerThird.logoColorMode ?? 'tint-accent',
+        },
+      });
+    } finally {
+      setUploadingLogo(false);
+      e.target.value = '';
+    }
+  };
+
   return (
-    <div className="p-4 h-full flex flex-col gap-4 overflow-hidden">
+    <div className="p-4 h-full flex flex-col gap-3 overflow-hidden">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div>
-          <h2 className="text-lg font-bold text-white">Lower Third Designer</h2>
+          <h2 className="text-lg font-bold text-white">
+            Lower Third Designer — {layout?.name}
+          </h2>
           <p className="text-xs text-slate-400">
-            10 editable church broadcast templates with independent Entrance, Show, and Exit animations.
+            Multiple entries per program part, theme-adaptive uploaded logos, and automatic Show/Hide timing.
           </p>
         </div>
-        {activeLT && (
-          <div className="flex gap-2">
-            <button
-              onClick={() => previewElement(activeLT.id, 'VISIBLE')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold"
-            >
-              <Play className="w-3.5 h-3.5" />
-              Preview In
-            </button>
-            <button
-              onClick={() => previewElement(activeLT.id, 'HIDDEN')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-slate-200 text-xs font-semibold"
-            >
-              <Square className="w-3.5 h-3.5" />
-              Preview Out
-            </button>
-            <button
-              onClick={() => triggerLive(activeLT.id, 'SHOW')}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold"
-            >
-              <Radio className="w-3.5 h-3.5" />
-              TAKE LIVE
-            </button>
-          </div>
-        )}
+        <div className="flex gap-2">
+          <button
+            onClick={() => handleAddBlankOrTemplate(LOWER_THIRD_TEMPLATES[1].id)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add Entry
+          </button>
+          {activeLT && (
+            <>
+              <button
+                onClick={() => previewElement(activeLT.id, 'VISIBLE')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold"
+              >
+                <Play className="w-3.5 h-3.5" />
+                Preview In
+              </button>
+              <button
+                onClick={() => previewElement(activeLT.id, 'HIDDEN')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-slate-200 text-xs font-semibold"
+              >
+                <Square className="w-3.5 h-3.5" />
+                Preview Out
+              </button>
+              <button
+                onClick={() => triggerLive(activeLT.id, 'SHOW')}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold"
+              >
+                <Radio className="w-3.5 h-3.5" />
+                TAKE LIVE
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Live Preview Stage */}
-      <div className="h-56 shrink-0 rounded-xl border border-[#23314c] overflow-hidden checker-bg">
+      <div className="h-48 shrink-0 rounded-xl border border-[#23314c] overflow-hidden checker-bg">
         <BroadcastStage
           elements={activeLT ? [activeLT] : []}
           resolution={settings.resolution}
@@ -96,27 +175,106 @@ export const LowerThirdDesigner: React.FC = () => {
         />
       </div>
 
-      {/* Editor + Template Picker */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4 overflow-hidden">
-        {/* Active Lower Third Form */}
-        <div className="bg-[#101622] border border-[#1f2b42] rounded-xl p-4 overflow-y-auto space-y-3 text-xs">
+      {/* Three-column workspace: Cue Queue | Active Editor | Templates */}
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
+        {/* Column 1: Multiple Entries for this Program Part */}
+        <div className="lg:col-span-3 bg-[#101622] border border-[#1f2b42] rounded-xl p-3 overflow-y-auto space-y-2">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-white">Prepared Lower Thirds</span>
-            <select
-              value={activeLT?.id ?? ''}
-              onChange={(e) => setSelectedId(e.target.value)}
-              className="bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-slate-100"
+            <span className="text-xs font-bold text-white">
+              Entries ({lowerThirds.length})
+            </span>
+            <button
+              onClick={() => handleAddBlankOrTemplate(LOWER_THIRD_TEMPLATES[0].id)}
+              className="text-[10px] px-2 py-0.5 rounded bg-blue-600/20 text-blue-300 border border-blue-500/40 font-semibold"
             >
-              {lowerThirds.map((lt) => (
-                <option key={lt.id} value={lt.id}>
-                  {lt.name}
-                </option>
-              ))}
-            </select>
+              + New
+            </button>
           </div>
+          {lowerThirds.length === 0 ? (
+            <div className="text-[11px] text-slate-500 text-center py-6">
+              Click &quot;Add Entry&quot; or choose a template.
+            </div>
+          ) : (
+            lowerThirds.map((lt, idx) => {
+              const selected = lt.id === activeLT?.id;
+              const isLive = programOutput.activeStates[lt.id]?.target === 'VISIBLE';
+              return (
+                <div
+                  key={lt.id}
+                  onClick={() => setSelectedId(lt.id)}
+                  className={`p-2.5 rounded-lg border cursor-pointer transition-all space-y-1.5 ${
+                    selected
+                      ? 'bg-blue-600/20 border-blue-500/50'
+                      : 'bg-[#161e2e] border-transparent hover:border-[#283652]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          isLive ? 'bg-red-500 animate-pulse' : 'bg-slate-600'
+                        }`}
+                      />
+                      <span className="text-xs font-semibold text-white truncate">
+                        {idx + 1}. {lt.lowerThird?.mainTitle || lt.name}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate">
+                    {lt.lowerThird?.subtitle || lt.lowerThird?.programPart || layout?.name}
+                  </div>
+                  {(lt.lowerThird?.autoShowEnabled || lt.lowerThird?.autoHideEnabled) && (
+                    <div className="flex items-center gap-1.5 text-[9px] text-amber-300">
+                      <Clock className="w-2.5 h-2.5" />
+                      {lt.lowerThird.autoShowEnabled && `In: ${lt.lowerThird.autoShowDelay ?? 1.5}s`}
+                      {lt.lowerThird.autoHideEnabled && `Out: ${lt.lowerThird.autoHideDuration ?? 8}s`}
+                    </div>
+                  )}
+                  <div className="flex gap-1 pt-0.5">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        triggerLive(lt.id, isLive ? 'HIDE' : 'SHOW');
+                      }}
+                      className={`flex-1 py-0.5 rounded text-[10px] font-bold ${
+                        isLive
+                          ? 'bg-slate-800 text-slate-200'
+                          : 'bg-red-600/80 hover:bg-red-600 text-white'
+                      }`}
+                    >
+                      {isLive ? 'HIDE' : 'SHOW'}
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDuplicate(lt);
+                      }}
+                      className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
+                      title="Duplicate Entry"
+                    >
+                      <Copy className="w-2.5 h-2.5" />
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDelete(lt.id);
+                      }}
+                      className="p-1 rounded bg-slate-800 hover:bg-red-600/40 text-slate-300 hover:text-red-200"
+                      title="Delete Entry"
+                    >
+                      <Trash2 className="w-2.5 h-2.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
 
-          {activeLT?.lowerThird && (
-            <div className="space-y-2.5">
+        {/* Column 2: Active Entry Editor + Logo Upload + Auto Timing */}
+        <div className="lg:col-span-5 bg-[#101622] border border-[#1f2b42] rounded-xl p-4 overflow-y-auto space-y-3 text-xs">
+          {activeLT?.lowerThird ? (
+            <>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-[10px] text-slate-400 mb-0.5">Main Title / Speaker</label>
@@ -135,7 +293,7 @@ export const LowerThirdDesigner: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-0.5">Subtitle / Designation</label>
+                  <label className="block text-[10px] text-slate-400 mb-0.5">Subtitle / Role</label>
                   <input
                     value={activeLT.lowerThird.subtitle}
                     onChange={(e) =>
@@ -147,7 +305,7 @@ export const LowerThirdDesigner: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-0.5">Event Title</label>
+                  <label className="block text-[10px] text-slate-400 mb-0.5">Event / Program Label</label>
                   <input
                     value={activeLT.lowerThird.eventTitle}
                     onChange={(e) =>
@@ -159,19 +317,21 @@ export const LowerThirdDesigner: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-0.5">Scripture Reference</label>
+                  <label className="block text-[10px] text-slate-400 mb-0.5">Program Part Tag</label>
                   <input
-                    value={activeLT.lowerThird.scriptureRef}
+                    value={activeLT.lowerThird.programPart ?? layout?.name ?? ''}
                     onChange={(e) =>
                       updateElement(activeLT.id, {
-                        lowerThird: { ...activeLT.lowerThird!, scriptureRef: e.target.value },
+                        lowerThird: { ...activeLT.lowerThird!, programPart: e.target.value },
                       })
                     }
+                    placeholder="e.g. Sermon, Special Music"
                     className="w-full bg-[#161e2e] border border-[#283652] rounded px-2.5 py-1.5 text-white"
                   />
                 </div>
               </div>
 
+              {/* Theme Colors & Variant */}
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="block text-[10px] text-slate-400 mb-0.5">Accent Color</label>
@@ -187,7 +347,20 @@ export const LowerThirdDesigner: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-0.5">Layout Variant</label>
+                  <label className="block text-[10px] text-slate-400 mb-0.5">Text Color</label>
+                  <input
+                    type="color"
+                    value={activeLT.lowerThird.textColor}
+                    onChange={(e) =>
+                      updateElement(activeLT.id, {
+                        lowerThird: { ...activeLT.lowerThird!, textColor: e.target.value },
+                      })
+                    }
+                    className="w-full h-8 rounded cursor-pointer bg-transparent"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-0.5">Style Variant</label>
                   <select
                     value={activeLT.lowerThird.layoutVariant}
                     onChange={(e) =>
@@ -209,45 +382,169 @@ export const LowerThirdDesigner: React.FC = () => {
                     ))}
                   </select>
                 </div>
-                <label className="flex items-center gap-2 pt-4 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={activeLT.lowerThird.showLogo}
+              </div>
+
+              {/* Upload Logo & Theme Color Adaptation */}
+              <div className="p-3 rounded-lg bg-[#0b101b] border border-[#1f2b42] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-200">Custom Logo (Theme-Adaptive)</span>
+                  <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={activeLT.lowerThird.showLogo}
+                      onChange={(e) =>
+                        updateElement(activeLT.id, {
+                          lowerThird: { ...activeLT.lowerThird!, showLogo: e.target.checked },
+                        })
+                      }
+                      className="accent-blue-500"
+                    />
+                    Show
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    {uploadingLogo ? 'Uploading...' : 'Upload My Logo'}
+                    <input
+                      type="file"
+                      accept=".png,.svg,.webp,.jpg,.jpeg"
+                      onChange={handleUploadLogo}
+                      className="hidden"
+                    />
+                  </label>
+                  <select
+                    value={activeLT.lowerThird.logoColorMode ?? 'tint-accent'}
                     onChange={(e) =>
                       updateElement(activeLT.id, {
-                        lowerThird: { ...activeLT.lowerThird!, showLogo: e.target.checked },
+                        lowerThird: {
+                          ...activeLT.lowerThird!,
+                          logoColorMode: e.target.value as LogoColorMode,
+                        },
                       })
                     }
-                    className="accent-blue-500 w-4 h-4"
-                  />
-                  <span>Show Logo</span>
-                </label>
+                    className="flex-1 bg-[#161e2e] border border-[#283652] rounded px-2 py-1.5 text-[11px] text-slate-100"
+                  >
+                    {LOGO_MODES.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
+
+              {/* Automatic Show / Automatic Hide Timing */}
+              <div className="p-3 rounded-lg bg-[#0b101b] border border-amber-500/30 space-y-2.5">
+                <div className="flex items-center gap-1.5 font-bold text-amber-300">
+                  <Clock className="w-3.5 h-3.5" />
+                  Automatic Show &amp; Hide Timing
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-2 cursor-pointer text-slate-200">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(activeLT.lowerThird.autoShowEnabled)}
+                        onChange={(e) =>
+                          updateElement(activeLT.id, {
+                            lowerThird: {
+                              ...activeLT.lowerThird!,
+                              autoShowEnabled: e.target.checked,
+                            },
+                          })
+                        }
+                        className="accent-emerald-500 w-3.5 h-3.5"
+                      />
+                      Auto-Show Delay
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={120}
+                      step={0.5}
+                      disabled={!activeLT.lowerThird.autoShowEnabled}
+                      value={activeLT.lowerThird.autoShowDelay ?? 1.5}
+                      onChange={(e) =>
+                        updateElement(activeLT.id, {
+                          lowerThird: {
+                            ...activeLT.lowerThird!,
+                            autoShowDelay: Number(e.target.value),
+                          },
+                        })
+                      }
+                      className="w-full bg-[#161e2e] border border-[#283652] disabled:opacity-40 rounded px-2 py-1 text-white font-mono"
+                    />
+                    <span className="text-[10px] text-slate-500">Seconds after layout goes live</span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-2 cursor-pointer text-slate-200">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(activeLT.lowerThird.autoHideEnabled)}
+                        onChange={(e) =>
+                          updateElement(activeLT.id, {
+                            lowerThird: {
+                              ...activeLT.lowerThird!,
+                              autoHideEnabled: e.target.checked,
+                            },
+                          })
+                        }
+                        className="accent-red-500 w-3.5 h-3.5"
+                      />
+                      Auto-Hide After
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={300}
+                      step={0.5}
+                      disabled={!activeLT.lowerThird.autoHideEnabled}
+                      value={activeLT.lowerThird.autoHideDuration ?? 8}
+                      onChange={(e) =>
+                        updateElement(activeLT.id, {
+                          lowerThird: {
+                            ...activeLT.lowerThird!,
+                            autoHideDuration: Number(e.target.value),
+                          },
+                        })
+                      }
+                      className="w-full bg-[#161e2e] border border-[#283652] disabled:opacity-40 rounded px-2 py-1 text-white font-mono"
+                    />
+                    <span className="text-[10px] text-slate-500">Triggers Exit animation automatically</span>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="text-slate-500 text-center py-8">
+              Select or add a lower third entry to edit.
             </div>
           )}
         </div>
 
-        {/* 10 Template Cards */}
-        <div className="bg-[#101622] border border-[#1f2b42] rounded-xl p-4 overflow-y-auto">
-          <div className="text-xs font-bold text-white mb-3">
-            10 Starter Templates (Click to Add)
+        {/* Column 3: 10 Starter Templates */}
+        <div className="lg:col-span-4 bg-[#101622] border border-[#1f2b42] rounded-xl p-3 overflow-y-auto">
+          <div className="text-xs font-bold text-white mb-2">
+            10 Starter Templates (Click to Add Entry)
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2">
             {LOWER_THIRD_TEMPLATES.map((tpl) => (
               <button
                 key={tpl.id}
-                onClick={() => handleAddFromTemplate(tpl.id)}
-                className="text-left p-3 rounded-lg bg-[#161e2e] hover:bg-[#1e293d] border border-[#283652] hover:border-blue-500/50 transition-all group"
+                onClick={() => handleAddBlankOrTemplate(tpl.id)}
+                className="text-left p-2.5 rounded-lg bg-[#161e2e] hover:bg-[#1e293d] border border-[#283652] hover:border-blue-500/50 transition-all group"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-white">{tpl.name}</span>
-                  <Plus className="w-3.5 h-3.5 text-blue-400 opacity-70 group-hover:opacity-100" />
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-bold text-white truncate">{tpl.name}</span>
+                  <Plus className="w-3 h-3 text-blue-400 shrink-0" />
                 </div>
                 <div
-                  className="h-1.5 rounded-full mt-2 mb-1.5"
+                  className="h-1 rounded-full mt-1.5"
                   style={{ backgroundColor: tpl.data.accentColor }}
                 />
-                <p className="text-[10px] text-slate-400 line-clamp-2">{tpl.description}</p>
               </button>
             ))}
           </div>

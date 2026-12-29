@@ -8,14 +8,17 @@ import {
 import type {
   AnimationLifecycleState,
   GraphicElement,
+  LogoColorMode,
   LowerThirdData,
   Resolution,
+  TransitionConfig,
 } from '@ogs/shared';
 
 export interface ActiveCommand {
   target: 'VISIBLE' | 'HIDDEN';
   seq: number;
   forceImmediate?: boolean;
+  transition?: TransitionConfig;
 }
 
 interface BroadcastStageProps {
@@ -36,6 +39,43 @@ interface BroadcastStageProps {
 
 const REF_W = 1920;
 const REF_H = 1080;
+
+const ThemedLogo: React.FC<{
+  src: string;
+  alt: string;
+  mode?: LogoColorMode;
+  tintColor: string;
+  className?: string;
+}> = ({ src, alt, mode = 'original', tintColor, className = '' }) => {
+  if (mode === 'original') {
+    return <img src={src} alt={alt} className={`object-contain pointer-events-none select-none ${className}`} />;
+  }
+  const resolvedColor =
+    mode === 'tint-white'
+      ? '#ffffff'
+      : mode === 'tint-dark'
+        ? '#0f172a'
+        : tintColor;
+
+  return (
+    <div
+      role="img"
+      aria-label={alt}
+      className={`pointer-events-none select-none ${className}`}
+      style={{
+        backgroundColor: resolvedColor,
+        WebkitMaskImage: `url(${src})`,
+        WebkitMaskSize: 'contain',
+        WebkitMaskRepeat: 'no-repeat',
+        WebkitMaskPosition: 'center',
+        maskImage: `url(${src})`,
+        maskSize: 'contain',
+        maskRepeat: 'no-repeat',
+        maskPosition: 'center',
+      }}
+    />
+  );
+};
 
 const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLifecycleState }> = ({
   data,
@@ -86,7 +126,19 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
           }}
         >
           {data.logoUrl ? (
-            <img src={data.logoUrl} alt="Logo" className="w-20 h-20 object-contain rounded-full" />
+            <ThemedLogo
+              src={data.logoUrl}
+              alt="Logo"
+              mode={data.logoColorMode ?? 'tint-accent'}
+              tintColor={
+                data.logoColorMode === 'tint-text'
+                  ? textCol
+                  : data.logoColorMode === 'tint-primary'
+                    ? data.backgroundColor
+                    : accent
+              }
+              className="w-20 h-20"
+            />
           ) : (
             <div
               className="w-20 h-20 rounded-full flex items-center justify-center text-2xl font-bold"
@@ -223,12 +275,52 @@ const StageItem: React.FC<StageItemProps> = ({
       activeWebAnim.current = null;
     }
 
-    if (lifecycle === 'ENTERING' && element.animation.entrance.enabled) {
+    if (lifecycle === 'ENTERING' && command?.transition?.type === 'move') {
+      const dir = command.transition.moveDirection ?? 'left';
+      const durMs = Math.max(120, (command.transition.duration || 0.65) * 1000);
+      const offset =
+        dir === 'left'
+          ? 'translate3d(-160px, 0, 0)'
+          : dir === 'right'
+            ? 'translate3d(160px, 0, 0)'
+            : dir === 'top'
+              ? 'translate3d(0, -120px, 0)'
+              : dir === 'bottom'
+                ? 'translate3d(0, 120px, 0)'
+                : 'scale(0.88)';
+      activeWebAnim.current = node.animate(
+        [
+          { opacity: 0, transform: offset },
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+        ],
+        { duration: durMs, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+      );
+    } else if (lifecycle === 'ENTERING' && element.animation.entrance.enabled) {
       const compiled = compileEntranceAnimation(element.animation.entrance);
       activeWebAnim.current = node.animate(compiled.keyframes, compiled.options);
     } else if (lifecycle === 'EMPHASIZING' && element.animation.show.enabled && !element.animation.show.paused) {
       const compiled = compileShowAnimation(element.animation.show);
       activeWebAnim.current = node.animate(compiled.keyframes, compiled.options);
+    } else if (lifecycle === 'EXITING' && command?.transition?.type === 'move') {
+      const dir = command.transition.moveDirection ?? 'left';
+      const durMs = Math.max(120, (command.transition.duration || 0.55) * 1000);
+      const offset =
+        dir === 'left'
+          ? 'translate3d(-160px, 0, 0)'
+          : dir === 'right'
+            ? 'translate3d(160px, 0, 0)'
+            : dir === 'top'
+              ? 'translate3d(0, -120px, 0)'
+              : dir === 'bottom'
+                ? 'translate3d(0, 120px, 0)'
+                : 'scale(0.88)';
+      activeWebAnim.current = node.animate(
+        [
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+          { opacity: 0, transform: offset },
+        ],
+        { duration: durMs, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+      );
     } else if (lifecycle === 'EXITING' && element.animation.exit.enabled) {
       const compiled = compileExitAnimation(element.animation.exit);
       activeWebAnim.current = node.animate(compiled.keyframes, compiled.options);
@@ -300,10 +392,18 @@ const StageItem: React.FC<StageItemProps> = ({
             style={{ filter: boxShadow ? `drop-shadow(0 6px 14px ${st.shadowColor})` : undefined }}
           >
             {element.src ? (
-              <img
+              <ThemedLogo
                 src={element.src}
                 alt={element.name}
-                className="w-full h-full object-contain pointer-events-none select-none"
+                mode={element.logoColorMode ?? 'original'}
+                tintColor={
+                  element.logoColorMode === 'tint-text'
+                    ? st.textColor
+                    : element.logoColorMode === 'tint-primary'
+                      ? st.fill
+                      : st.glowColor || st.borderColor || '#3b82f6'
+                }
+                className="w-full h-full"
               />
             ) : element.svgContent ? (
               <div

@@ -169,6 +169,31 @@ export const PropertiesPanel: React.FC = () => {
               </div>
             )}
 
+            {/* Standalone Logo Color Adaptation */}
+            {element.type === 'logo' && (
+              <div className="space-y-2 pt-2 border-t border-[#1f2b42]">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                  Logo Theme Adaptation
+                </div>
+                <select
+                  value={element.logoColorMode ?? 'original'}
+                  onChange={(e) =>
+                    updateElement(element.id, {
+                      logoColorMode: e.target.value as typeof element.logoColorMode,
+                    })
+                  }
+                  className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1.5 text-slate-100"
+                >
+                  <option value="original">Original Logo Colors</option>
+                  <option value="tint-accent">Adapt to Theme Accent</option>
+                  <option value="tint-text">Adapt to Text Color</option>
+                  <option value="tint-white">Pure White</option>
+                  <option value="tint-dark">Dark Slate</option>
+                  <option value="tint-primary">Adapt to Primary Color</option>
+                </select>
+              </div>
+            )}
+
             {/* Text Content */}
             {element.type === 'text' && (
               <div className="space-y-2 pt-2 border-t border-[#1f2b42]">

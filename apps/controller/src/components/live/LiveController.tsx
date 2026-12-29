@@ -64,6 +64,12 @@ export const LiveController: React.FC = () => {
           FADE LIVE
         </button>
         <button
+          onClick={() => takeLayoutLive({ type: 'move', duration: 0.65, moveDirection: 'left' })}
+          className="px-5 py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold tracking-wide"
+        >
+          MOVE LIVE
+        </button>
+        <button
           onClick={() => takeLayoutLive()}
           className="px-6 py-2.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold tracking-wide inline-flex items-center gap-2 shadow-lg shadow-red-900/30"
         >

@@ -174,7 +174,7 @@ export const BottomPanel: React.FC = () => {
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">Transition Type</label>
               <div className="flex gap-1.5">
-                {(['cut', 'fade', 'custom'] as const).map((t) => (
+                {(['cut', 'fade', 'move', 'custom'] as const).map((t) => (
                   <button
                     key={t}
                     onClick={() => setTransition({ type: t })}
@@ -189,6 +189,27 @@ export const BottomPanel: React.FC = () => {
                 ))}
               </div>
             </div>
+
+            {transition.type === 'move' && (
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">Move Direction</label>
+                <select
+                  value={transition.moveDirection ?? 'left'}
+                  onChange={(e) =>
+                    setTransition({
+                      moveDirection: e.target.value as 'left' | 'right' | 'top' | 'bottom' | 'center',
+                    })
+                  }
+                  className="bg-[#161e2e] border border-[#283652] rounded-lg px-2.5 py-1.5 text-xs text-slate-100"
+                >
+                  <option value="left">From Left</option>
+                  <option value="right">From Right</option>
+                  <option value="top">From Top</option>
+                  <option value="bottom">From Bottom</option>
+                  <option value="center">Zoom / Morph</option>
+                </select>
+              </div>
+            )}
 
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">
@@ -211,6 +232,12 @@ export const BottomPanel: React.FC = () => {
                 className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white"
               >
                 CUT TO LIVE
+              </button>
+              <button
+                onClick={() => takeLive({ type: 'move', duration: transition.duration, moveDirection: transition.moveDirection ?? 'left' })}
+                className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold text-white"
+              >
+                MOVE TO LIVE
               </button>
               <button
                 onClick={() => takeLive({ type: 'fade', duration: transition.duration })}

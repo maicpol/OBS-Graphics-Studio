@@ -231,11 +231,27 @@ export interface LowerThirdData {
   textColor: string;
   subtitleColor: string;
   logoUrl?: string;
+  logoColorMode?: LogoColorMode;
   showLogo: boolean;
   layoutVariant: 'classic' | 'modern' | 'minimal' | 'split' | 'card' | 'ribbon';
   componentOrder?: 'bar-title-sub' | 'logo-bar-title' | 'accent-bar-text';
   staggerDelay?: number; // seconds between bar -> title -> subtitle -> logo
+  // Automatic show / hide broadcast timing
+  autoShowEnabled?: boolean;
+  autoShowDelay?: number; // seconds after layout is cued/taken live
+  autoHideEnabled?: boolean;
+  autoHideDuration?: number; // seconds to remain visible before Exit animation
+  programPart?: string; // e.g. Opening, Sermon, Special Music
+  cueOrder?: number;
 }
+
+export type LogoColorMode =
+  | 'original'
+  | 'tint-accent'
+  | 'tint-text'
+  | 'tint-white'
+  | 'tint-dark'
+  | 'tint-primary';
 
 export interface ObsFrameBinding {
   sceneName: string;
@@ -272,6 +288,7 @@ export interface GraphicElement {
   src?: string;
   svgContent?: string;
   logoRole?: 'church' | 'department' | 'event' | 'program' | 'sponsor';
+  logoColorMode?: LogoColorMode;
   lowerThird?: LowerThirdData;
   obsBinding?: ObsFrameBinding;
   // Styling
@@ -393,8 +410,9 @@ export interface ObsStatus {
 }
 
 export interface TransitionConfig {
-  type: 'cut' | 'fade' | 'custom';
+  type: 'cut' | 'fade' | 'move' | 'custom';
   duration: number; // seconds
+  moveDirection?: 'left' | 'right' | 'top' | 'bottom' | 'center';
 }
 
 export interface StudioSettings {

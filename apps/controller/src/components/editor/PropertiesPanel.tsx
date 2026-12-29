@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { Sliders, Sparkles, Type as TypeIcon, Radio } from 'lucide-react';
-import { getActiveLayout, useStudioStore } from '../../store/useStudioStore';
+import { getActiveLayout, getActiveProgram, useStudioStore } from '../../store/useStudioStore';
 import { AnimationInspector } from '../animation/AnimationInspector';
 import { DirectCaptureControls } from '../obs/DirectCaptureControls';
 import { BROADCAST_FONTS, FONT_WEIGHTS } from '../../lib/fonts';
 
 export const PropertiesPanel: React.FC = () => {
   const [tab, setTab] = useState<'design' | 'animation'>('design');
+  const program = useStudioStore(getActiveProgram);
   const layout = useStudioStore(getActiveLayout);
   const selectedIds = useStudioStore((s) => s.selectedElementIds);
   const updateElement = useStudioStore((s) => s.updateElement);
@@ -44,6 +45,40 @@ export const PropertiesPanel: React.FC = () => {
             onChange={(e) => updateElement(element.id, { name: e.target.value })}
             className="bg-transparent text-xs font-bold text-white border-b border-transparent focus:border-blue-500 focus:outline-none flex-1 min-w-0"
           />
+          {program && (
+            <button
+              onClick={() => {
+                const th = program.theme;
+                const patch: Partial<typeof element> = {
+                  style: {
+                    ...element.style,
+                    fill: th.primaryColor,
+                    gradientEnd: th.secondaryColor,
+                    borderColor: th.accentColor,
+                    glowColor: th.accentColor,
+                    textColor: th.textColor,
+                    fontFamily: element.type === 'text' ? th.fontHeading : th.fontBody,
+                  },
+                };
+                if (element.lowerThird) {
+                  patch.lowerThird = {
+                    ...element.lowerThird,
+                    backgroundColor: th.primaryColor,
+                    secondaryColor: th.secondaryColor,
+                    accentColor: th.accentColor,
+                    textColor: th.textColor,
+                    titleFontFamily: th.fontHeading,
+                    subtitleFontFamily: th.fontBody,
+                  };
+                }
+                updateElement(element.id, patch);
+              }}
+              title="Match colors & font to active Program theme"
+              className="px-2 py-1 rounded bg-amber-600/20 hover:bg-amber-600/40 text-amber-300 border border-amber-500/40 text-[10px] font-bold"
+            >
+              Theme
+            </button>
+          )}
           <button
             onClick={() => triggerLive(element.id, 'TAKE_LIVE')}
             title="Send this element live"
@@ -332,10 +367,136 @@ export const PropertiesPanel: React.FC = () => {
               </div>
             )}
 
-            {/* Appearance */}
-            <div className="space-y-2 pt-2 border-t border-[#1f2b42]">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Appearance &amp; Effects
+            {/* Appearance & Gradient */}
+            <div className="space-y-2.5 pt-2 border-t border-[#1f2b42]">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                Colors, Gradient &amp; Shape
+              </div>
+
+              {(element.type === 'rect' || element.type === 'circle') && (
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-0.5">Shape Geometry</label>
+                  <select
+                    value={element.shapeKind ?? (element.type === 'circle' ? 'pill' : 'rect')}
+                    onChange={(e) =>
+                      updateElement(element.id, {
+                        shapeKind: e.target.value as typeof element.shapeKind,
+                      })
+                    }
+                    className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-slate-100"
+                  >
+                    <option value="rect">Rectangle</option>
+                    <option value="pill">Pill / Capsule</option>
+                    <option value="parallelogram">Parallelogram (TV Slant)</option>
+                    <option value="accent_bar">Accent Bar</option>
+                    <option value="triangle">Triangle</option>
+                    <option value="diamond">Diamond</option>
+                    <option value="hexagon">Hexagon</option>
+                    <option value="star">Star</option>
+                    <option value="cross">Cross</option>
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[10px] text-slate-400 mb-1">Fill Mode</label>
+                <div className="grid grid-cols-3 gap-1">
+                  {(['solid', 'gradient', 'transparent'] as const).map((fm) => (
+                    <button
+                      key={fm}
+                      onClick={() => updateStyle({ fillType: fm })}
+                      className={`py-1 rounded text-[10px] font-semibold capitalize border ${
+                        element.style.fillType === fm
+                          ? 'bg-blue-600 border-blue-400 text-white'
+                          : 'bg-[#161e2e] border-[#283652] text-slate-300'
+                      }`}
+                    >
+                      {fm}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {element.style.fillType !== 'transparent' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      {element.style.fillType === 'gradient' ? 'Start Color' : 'Fill Color'}
+                    </label>
+                    <input
+                      type="color"
+                      value={element.style.fill.startsWith('#') ? element.style.fill : '#0f172a'}
+                      onChange={(e) => updateStyle({ fill: e.target.value })}
+                      className="w-full h-7 rounded cursor-pointer bg-transparent"
+                    />
+                  </div>
+                  {element.style.fillType === 'gradient' && (
+                    <div>
+                      <label className="block text-[10px] text-slate-400 mb-0.5">End Color</label>
+                      <input
+                        type="color"
+                        value={
+                          element.style.gradientEnd?.startsWith('#')
+                            ? element.style.gradientEnd
+                            : '#1e3a8a'
+                        }
+                        onChange={(e) => updateStyle({ gradientEnd: e.target.value })}
+                        className="w-full h-7 rounded cursor-pointer bg-transparent"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {element.style.fillType === 'gradient' && (
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[10px] text-slate-400">
+                    <span>Gradient Angle</span>
+                    <span className="font-mono">{element.style.gradientAngle ?? 135}°</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={360}
+                    value={element.style.gradientAngle ?? 135}
+                    onChange={(e) => updateStyle({ gradientAngle: Number(e.target.value) })}
+                    className="w-full accent-cyan-500"
+                  />
+                  <div
+                    className="h-3 rounded border border-white/10"
+                    style={{
+                      background: `linear-gradient(${element.style.gradientAngle ?? 135}deg, ${element.style.fill}, ${element.style.gradientEnd ?? '#1e3a8a'})`,
+                    }}
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[10px] text-slate-400 mb-0.5">Border Color</label>
+                <input
+                  type="color"
+                  value={
+                    element.style.borderColor.startsWith('#')
+                      ? element.style.borderColor
+                      : '#3b82f6'
+                  }
+                  onChange={(e) => updateStyle({ borderColor: e.target.value })}
+                  className="w-full h-7 rounded cursor-pointer bg-transparent"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] text-slate-400 mb-0.5">
+                  Blur ({element.style.blur}px)
+                </label>
+                <input
+                  type="range"
+                  min={0}
+                  max={24}
+                  value={element.style.blur}
+                  onChange={(e) => updateStyle({ blur: Number(e.target.value) })}
+                  className="w-full accent-purple-500"
+                />
               </div>
               <div>
                 <label className="block text-[10px] text-slate-400 mb-0.5">

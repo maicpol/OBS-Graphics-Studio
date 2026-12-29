@@ -20,10 +20,11 @@ import {
   type ElementType,
   type GraphicElement,
 } from '@ogs/shared';
-import { getActiveLayout, useStudioStore } from '../../store/useStudioStore';
+import { getActiveLayout, getActiveProgram, useStudioStore } from '../../store/useStudioStore';
 import { BroadcastStage } from '../monitors/BroadcastStage';
 
 export const GraphicsEditor: React.FC = () => {
+  const program = useStudioStore(getActiveProgram);
   const layout = useStudioStore(getActiveLayout);
   const selectedIds = useStudioStore((s) => s.selectedElementIds);
   const selectElements = useStudioStore((s) => s.selectElements);
@@ -37,7 +38,17 @@ export const GraphicsEditor: React.FC = () => {
 
   const stageWrapRef = useRef<HTMLDivElement | null>(null);
 
-  const handleAdd = (type: ElementType) => {
+  const theme = program?.theme ?? {
+    primaryColor: '#11224e',
+    secondaryColor: '#1d4ed8',
+    accentColor: '#f59e0b',
+    backgroundColor: '#0b1120',
+    textColor: '#ffffff',
+    fontHeading: 'Inter, system-ui, sans-serif',
+    fontBody: 'Inter, system-ui, sans-serif',
+  };
+
+  const handleAdd = (type: ElementType, shapeKind?: GraphicElement['shapeKind']) => {
     const id = `el-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
     const count = (layout?.elements.length ?? 0) + 1;
     let el: GraphicElement;
@@ -60,8 +71,17 @@ export const GraphicsEditor: React.FC = () => {
         scaleY: 1,
         anchorX: 0,
         anchorY: 0.5,
-        lowerThird: { ...tpl },
-        style: createDefaultStyle({ fill: tpl.backgroundColor, borderRadius: 10 }),
+        lowerThird: {
+          ...tpl,
+          eventTitle: program?.name ?? tpl.eventTitle,
+          backgroundColor: theme.primaryColor,
+          secondaryColor: theme.secondaryColor,
+          accentColor: theme.accentColor,
+          textColor: theme.textColor,
+          titleFontFamily: theme.fontHeading,
+          subtitleFontFamily: theme.fontBody,
+        },
+        style: createDefaultStyle({ fill: theme.primaryColor, borderRadius: 10 }),
         animation: createDefaultAnimation(),
       };
     } else if (type === 'presentation_frame') {
@@ -93,7 +113,7 @@ export const GraphicsEditor: React.FC = () => {
         },
         style: createDefaultStyle({
           fill: 'rgba(15, 23, 42, 0.35)',
-          borderColor: '#3b82f6',
+          borderColor: theme.accentColor,
           borderWidth: 3,
           borderRadius: 14,
         }),
@@ -160,26 +180,54 @@ export const GraphicsEditor: React.FC = () => {
     } else {
       el = {
         id,
-        name: `${type.charAt(0).toUpperCase() + type.slice(1)} ${count}`,
+        name: shapeKind ? `${shapeKind.replace('_', ' ')} ${count}` : `${type.charAt(0).toUpperCase() + type.slice(1)} ${count}`,
         type,
+        shapeKind,
         visible: true,
         locked: false,
         zIndex: count * 10,
-        x: type === 'line' ? 460 : 660,
-        y: 440,
-        width: type === 'circle' ? 180 : type === 'line' ? 600 : 560,
-        height: type === 'circle' ? 180 : type === 'line' ? 16 : type === 'text' ? 120 : 180,
+        x: type === 'line' ? 460 : shapeKind === 'accent_bar' ? 96 : 660,
+        y: shapeKind === 'accent_bar' ? 830 : 440,
+        width:
+          type === 'circle' || shapeKind === 'star' || shapeKind === 'diamond' || shapeKind === 'hexagon' || shapeKind === 'cross'
+            ? 200
+            : type === 'line'
+              ? 600
+              : shapeKind === 'accent_bar'
+                ? 14
+                : 520,
+        height:
+          type === 'circle' || shapeKind === 'star' || shapeKind === 'diamond' || shapeKind === 'hexagon' || shapeKind === 'cross'
+            ? 200
+            : type === 'line'
+              ? 16
+              : shapeKind === 'accent_bar'
+                ? 150
+                : type === 'text'
+                  ? 120
+                  : shapeKind === 'pill'
+                    ? 96
+                    : 180,
         rotation: 0,
         scaleX: 1,
         scaleY: 1,
         anchorX: 0.5,
         anchorY: 0.5,
-        text: type === 'text' ? 'Double-edit text in Properties' : undefined,
+        text: type === 'text' ? 'Edit text in Properties' : undefined,
         style: createDefaultStyle({
-          fill: type === 'line' ? '#3b82f6' : 'rgba(15, 23, 42, 0.9)',
-          borderColor: type === 'line' ? '#3b82f6' : 'rgba(59,130,246,0.55)',
-          borderWidth: type === 'line' ? 4 : type === 'rect' ? 2 : 0,
-          borderRadius: type === 'circle' ? 999 : 12,
+          fill:
+            type === 'line' || shapeKind === 'accent_bar'
+              ? theme.accentColor
+              : theme.primaryColor,
+          fillType: type === 'rect' || type === 'circle' ? 'gradient' : 'solid',
+          gradientEnd: theme.secondaryColor,
+          gradientAngle: 135,
+          borderColor: theme.accentColor,
+          borderWidth: type === 'line' ? 4 : shapeKind === 'accent_bar' ? 0 : 2,
+          borderRadius: type === 'circle' || shapeKind === 'pill' ? 999 : 12,
+          fontFamily: type === 'text' ? theme.fontHeading : theme.fontBody,
+          textColor: theme.textColor,
+          glowColor: theme.accentColor,
           textAlign: 'center',
         }),
         animation: createDefaultAnimation(),
@@ -278,6 +326,27 @@ export const GraphicsEditor: React.FC = () => {
             </button>
           );
         })}
+
+        <select
+          defaultValue=""
+          onChange={(e) => {
+            const val = e.target.value as GraphicElement['shapeKind'];
+            if (val) handleAdd('rect', val);
+            e.target.value = '';
+          }}
+          className="bg-[#161e2e] border border-[#283652] rounded-lg px-2 py-1.5 text-xs text-slate-200 hover:border-blue-500/60"
+          title="Add Custom Shape"
+        >
+          <option value="">+ More Shapes</option>
+          <option value="pill">Pill / Capsule</option>
+          <option value="parallelogram">Parallelogram (TV Slant)</option>
+          <option value="accent_bar">Accent Bar</option>
+          <option value="triangle">Triangle</option>
+          <option value="diamond">Diamond</option>
+          <option value="hexagon">Hexagon</option>
+          <option value="star">Star</option>
+          <option value="cross">Cross</option>
+        </select>
 
         <div className="w-px h-5 bg-[#283652] mx-1" />
 

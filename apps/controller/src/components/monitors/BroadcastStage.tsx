@@ -1197,9 +1197,28 @@ const StageItem: React.FC<StageItemProps> = ({
             className="w-full h-full"
             style={{
               background: bgStyle,
-              borderRadius: `${st.borderRadius}px`,
+              borderRadius:
+                element.shapeKind === 'pill'
+                  ? '9999px'
+                  : element.shapeKind === 'accent_bar'
+                    ? '4px'
+                    : `${st.borderRadius}px`,
               border: st.borderWidth ? `${st.borderWidth}px solid ${st.borderColor}` : undefined,
               boxShadow: boxShadow || undefined,
+              clipPath:
+                element.shapeKind === 'parallelogram'
+                  ? 'polygon(14% 0%, 100% 0%, 86% 100%, 0% 100%)'
+                  : element.shapeKind === 'triangle'
+                    ? 'polygon(50% 0%, 0% 100%, 100% 100%)'
+                    : element.shapeKind === 'diamond'
+                      ? 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)'
+                      : element.shapeKind === 'hexagon'
+                        ? 'polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0% 50%)'
+                        : element.shapeKind === 'star'
+                          ? 'polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)'
+                          : element.shapeKind === 'cross'
+                            ? 'polygon(36% 0%, 64% 0%, 64% 36%, 100% 36%, 100% 64%, 64% 64%, 64% 100%, 36% 100%, 36% 64%, 0% 64%, 0% 36%, 36% 36%)'
+                            : undefined,
             }}
           />
         )}

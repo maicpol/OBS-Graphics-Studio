@@ -122,6 +122,7 @@ export interface LowerThirdData {
     subtitleColor: string;
     logoUrl?: string;
     logoColorMode?: LogoColorMode;
+    shapeKind?: 'rect' | 'pill' | 'parallelogram' | 'triangle' | 'diamond' | 'hexagon' | 'star' | 'cross' | 'accent_bar';
     logoGlowEnabled?: boolean;
     logoGlowColor?: string;
     logoGlowIntensity?: number;

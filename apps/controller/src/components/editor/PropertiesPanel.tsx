@@ -297,6 +297,64 @@ export const PropertiesPanel: React.FC = () => {
                   Glow
                 </label>
               </div>
+
+              {element.style.glowEnabled && (
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">Glow Color</label>
+                    <input
+                      type="color"
+                      value={element.style.glowColor}
+                      onChange={(e) => updateStyle({ glowColor: e.target.value })}
+                      className="w-full h-7 rounded cursor-pointer bg-transparent"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      Glow Size ({element.style.glowIntensity}px)
+                    </label>
+                    <input
+                      type="range"
+                      min={2}
+                      max={40}
+                      value={element.style.glowIntensity}
+                      onChange={(e) => updateStyle({ glowIntensity: Number(e.target.value) })}
+                      className="w-full accent-cyan-500 mt-1"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {element.style.shadowEnabled && (
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">Shadow Color</label>
+                    <input
+                      type="color"
+                      value={
+                        element.style.shadowColor.startsWith('#')
+                          ? element.style.shadowColor
+                          : '#000000'
+                      }
+                      onChange={(e) => updateStyle({ shadowColor: e.target.value })}
+                      className="w-full h-7 rounded cursor-pointer bg-transparent"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      Shadow Blur ({element.style.shadowBlur}px)
+                    </label>
+                    <input
+                      type="range"
+                      min={0}
+                      max={40}
+                      value={element.style.shadowBlur}
+                      onChange={(e) => updateStyle({ shadowBlur: Number(e.target.value) })}
+                      className="w-full accent-blue-500 mt-1"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Operator Hotkey */}

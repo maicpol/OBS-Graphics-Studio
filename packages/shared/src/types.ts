@@ -232,6 +232,14 @@ export interface LowerThirdData {
   subtitleColor: string;
   logoUrl?: string;
   logoColorMode?: LogoColorMode;
+  logoGlowEnabled?: boolean;
+  logoGlowColor?: string;
+  logoGlowIntensity?: number;
+  logoShadowEnabled?: boolean;
+  logoShadowColor?: string;
+  logoShadowBlur?: number;
+  logoShadowOffsetX?: number;
+  logoShadowOffsetY?: number;
   showLogo: boolean;
   layoutVariant: 'classic' | 'modern' | 'minimal' | 'split' | 'card' | 'ribbon';
   componentOrder?: 'bar-title-sub' | 'logo-bar-title' | 'accent-bar-text';

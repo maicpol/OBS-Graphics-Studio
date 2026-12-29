@@ -433,6 +433,118 @@ export const LowerThirdDesigner: React.FC = () => {
                     ))}
                   </select>
                 </div>
+
+                {/* Logo Glow & Shadow Customization */}
+                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[#1f2b42]">
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-semibold text-cyan-300">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(activeLT.lowerThird.logoGlowEnabled)}
+                        onChange={(e) =>
+                          updateElement(activeLT.id, {
+                            lowerThird: {
+                              ...activeLT.lowerThird!,
+                              logoGlowEnabled: e.target.checked,
+                              logoGlowColor:
+                                activeLT.lowerThird!.logoGlowColor ||
+                                activeLT.lowerThird!.accentColor,
+                            },
+                          })
+                        }
+                        className="accent-cyan-500"
+                      />
+                      Logo Glow
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="color"
+                        disabled={!activeLT.lowerThird.logoGlowEnabled}
+                        value={
+                          activeLT.lowerThird.logoGlowColor || activeLT.lowerThird.accentColor
+                        }
+                        onChange={(e) =>
+                          updateElement(activeLT.id, {
+                            lowerThird: {
+                              ...activeLT.lowerThird!,
+                              logoGlowColor: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-8 h-6 rounded cursor-pointer bg-transparent disabled:opacity-40"
+                      />
+                      <input
+                        type="range"
+                        min={2}
+                        max={36}
+                        disabled={!activeLT.lowerThird.logoGlowEnabled}
+                        value={activeLT.lowerThird.logoGlowIntensity ?? 12}
+                        onChange={(e) =>
+                          updateElement(activeLT.id, {
+                            lowerThird: {
+                              ...activeLT.lowerThird!,
+                              logoGlowIntensity: Number(e.target.value),
+                            },
+                          })
+                        }
+                        className="flex-1 accent-cyan-500 disabled:opacity-40"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-semibold text-slate-200">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(activeLT.lowerThird.logoShadowEnabled)}
+                        onChange={(e) =>
+                          updateElement(activeLT.id, {
+                            lowerThird: {
+                              ...activeLT.lowerThird!,
+                              logoShadowEnabled: e.target.checked,
+                              logoShadowColor:
+                                activeLT.lowerThird!.logoShadowColor || '#000000',
+                            },
+                          })
+                        }
+                        className="accent-blue-500"
+                      />
+                      Logo Shadow
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="color"
+                        disabled={!activeLT.lowerThird.logoShadowEnabled}
+                        value={activeLT.lowerThird.logoShadowColor || '#000000'}
+                        onChange={(e) =>
+                          updateElement(activeLT.id, {
+                            lowerThird: {
+                              ...activeLT.lowerThird!,
+                              logoShadowColor: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-8 h-6 rounded cursor-pointer bg-transparent disabled:opacity-40"
+                      />
+                      <input
+                        type="range"
+                        min={0}
+                        max={36}
+                        disabled={!activeLT.lowerThird.logoShadowEnabled}
+                        value={activeLT.lowerThird.logoShadowBlur ?? 10}
+                        onChange={(e) =>
+                          updateElement(activeLT.id, {
+                            lowerThird: {
+                              ...activeLT.lowerThird!,
+                              logoShadowBlur: Number(e.target.value),
+                            },
+                          })
+                        }
+                        className="flex-1 accent-blue-500 disabled:opacity-40"
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
 
               {/* Automatic Show / Automatic Hide Timing */}

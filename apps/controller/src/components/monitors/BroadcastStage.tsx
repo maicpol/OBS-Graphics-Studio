@@ -40,16 +40,39 @@ interface BroadcastStageProps {
 const REF_W = 1920;
 const REF_H = 1080;
 
-const ThemedLogo: React.FC<{
+const tintedLogoCache = new Map<string, string>();
+
+interface ThemedLogoProps {
   src: string;
   alt: string;
   mode?: LogoColorMode;
   tintColor: string;
+  glowEnabled?: boolean;
+  glowColor?: string;
+  glowIntensity?: number;
+  shadowEnabled?: boolean;
+  shadowColor?: string;
+  shadowBlur?: number;
+  shadowOffsetX?: number;
+  shadowOffsetY?: number;
   className?: string;
-}> = ({ src, alt, mode = 'original', tintColor, className = '' }) => {
-  if (mode === 'original') {
-    return <img src={src} alt={alt} className={`object-contain pointer-events-none select-none ${className}`} />;
-  }
+}
+
+const ThemedLogo: React.FC<ThemedLogoProps> = ({
+  src,
+  alt,
+  mode = 'original',
+  tintColor,
+  glowEnabled = false,
+  glowColor = '#3b82f6',
+  glowIntensity = 14,
+  shadowEnabled = false,
+  shadowColor = 'rgba(0,0,0,0.65)',
+  shadowBlur = 10,
+  shadowOffsetX = 0,
+  shadowOffsetY = 4,
+  className = '',
+}) => {
   const resolvedColor =
     mode === 'tint-white'
       ? '#ffffff'
@@ -57,21 +80,86 @@ const ThemedLogo: React.FC<{
         ? '#0f172a'
         : tintColor;
 
+  const absoluteSrc =
+    src.startsWith('http://') || src.startsWith('https://') || src.startsWith('data:')
+      ? src
+      : `${window.location.origin}${src.startsWith('/') ? '' : '/'}${src}`;
+
+  const cacheKey = `${absoluteSrc}|${mode}|${resolvedColor}`;
+  const [renderedSrc, setRenderedSrc] = useState<string>(
+    mode === 'original' ? absoluteSrc : tintedLogoCache.get(cacheKey) ?? absoluteSrc
+  );
+
+  useEffect(() => {
+    if (mode === 'original') {
+      setRenderedSrc(absoluteSrc);
+      return;
+    }
+
+    const cached = tintedLogoCache.get(cacheKey);
+    if (cached) {
+      setRenderedSrc(cached);
+      return;
+    }
+
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (cancelled) return;
+      try {
+        const w = Math.min(512, img.naturalWidth || 256);
+        const h = Math.min(512, img.naturalHeight || 256);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          setRenderedSrc(absoluteSrc);
+          return;
+        }
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        ctx.globalCompositeOperation = 'source-in';
+        ctx.fillStyle = resolvedColor;
+        ctx.fillRect(0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/png');
+        tintedLogoCache.set(cacheKey, dataUrl);
+        setRenderedSrc(dataUrl);
+      } catch {
+        setRenderedSrc(absoluteSrc);
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) setRenderedSrc(absoluteSrc);
+    };
+    img.src = absoluteSrc;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [absoluteSrc, mode, resolvedColor, cacheKey]);
+
+  const filterParts: string[] = [];
+  if (shadowEnabled) {
+    filterParts.push(
+      `drop-shadow(${shadowOffsetX}px ${shadowOffsetY}px ${shadowBlur}px ${shadowColor})`
+    );
+  }
+  if (glowEnabled) {
+    const g1 = Math.max(2, Math.round(glowIntensity));
+    const g2 = Math.max(4, Math.round(glowIntensity * 1.6));
+    filterParts.push(`drop-shadow(0 0 ${g1}px ${glowColor})`);
+    filterParts.push(`drop-shadow(0 0 ${g2}px ${glowColor})`);
+  }
+
   return (
-    <div
-      role="img"
-      aria-label={alt}
-      className={`pointer-events-none select-none ${className}`}
+    <img
+      src={renderedSrc}
+      alt={alt}
+      className={`object-contain pointer-events-none select-none ${className}`}
       style={{
-        backgroundColor: resolvedColor,
-        WebkitMaskImage: `url(${src})`,
-        WebkitMaskSize: 'contain',
-        WebkitMaskRepeat: 'no-repeat',
-        WebkitMaskPosition: 'center',
-        maskImage: `url(${src})`,
-        maskSize: 'contain',
-        maskRepeat: 'no-repeat',
-        maskPosition: 'center',
+        filter: filterParts.length > 0 ? filterParts.join(' ') : undefined,
       }}
     />
   );
@@ -137,6 +225,14 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
                     ? data.backgroundColor
                     : accent
               }
+              glowEnabled={Boolean(data.logoGlowEnabled)}
+              glowColor={data.logoGlowColor || accent}
+              glowIntensity={data.logoGlowIntensity ?? 12}
+              shadowEnabled={Boolean(data.logoShadowEnabled)}
+              shadowColor={data.logoShadowColor || 'rgba(0,0,0,0.65)'}
+              shadowBlur={data.logoShadowBlur ?? 10}
+              shadowOffsetX={data.logoShadowOffsetX ?? 0}
+              shadowOffsetY={data.logoShadowOffsetY ?? 4}
               className="w-20 h-20"
             />
           ) : (
@@ -389,7 +485,21 @@ const StageItem: React.FC<StageItemProps> = ({
         ) : element.type === 'logo' || element.type === 'svg' ? (
           <div
             className="w-full h-full flex items-center justify-center"
-            style={{ filter: boxShadow ? `drop-shadow(0 6px 14px ${st.shadowColor})` : undefined }}
+            style={{
+              filter:
+                !element.src && (st.shadowEnabled || st.glowEnabled)
+                  ? [
+                      st.shadowEnabled
+                        ? `drop-shadow(${st.shadowOffsetX}px ${st.shadowOffsetY}px ${st.shadowBlur}px ${st.shadowColor})`
+                        : '',
+                      st.glowEnabled
+                        ? `drop-shadow(0 0 ${st.glowIntensity}px ${st.glowColor})`
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')
+                  : undefined,
+            }}
           >
             {element.src ? (
               <ThemedLogo
@@ -403,6 +513,14 @@ const StageItem: React.FC<StageItemProps> = ({
                       ? st.fill
                       : st.glowColor || st.borderColor || '#3b82f6'
                 }
+                glowEnabled={st.glowEnabled}
+                glowColor={st.glowColor}
+                glowIntensity={st.glowIntensity}
+                shadowEnabled={st.shadowEnabled}
+                shadowColor={st.shadowColor}
+                shadowBlur={st.shadowBlur}
+                shadowOffsetX={st.shadowOffsetX}
+                shadowOffsetY={st.shadowOffsetY}
                 className="w-full h-full"
               />
             ) : element.svgContent ? (

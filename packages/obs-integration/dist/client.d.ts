@@ -47,6 +47,11 @@ export declare class ObsStudioClient {
     /**
      * Ensures a Browser Source pointing to the Studio transparent output URL exists in the target scene.
      */
+    /**
+     * Captures a real live frame thumbnail of an OBS source (Window Capture, Display Capture, etc.)
+     * using OBS WebSocket v5 GetSourceScreenshot.
+     */
+    getSourceScreenshot(sourceName: string, imageWidth?: number, imageHeight?: number): Promise<string>;
     createOrUpdateBrowserSource(sceneName: string, sourceName: string, url: string, width: number, height: number): Promise<void>;
 }
 //# sourceMappingURL=client.d.ts.map

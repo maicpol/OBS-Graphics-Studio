@@ -291,7 +291,7 @@ function applyLiveTrigger(payload) {
             cropBottom: el.obsBinding.cropBottom,
             visible: target === 'VISIBLE',
         })
-            .catch(() => { });
+            .catch((err) => { console.warn('[OBS sync-frame]', err instanceof Error ? err.message : String(err)); });
     }
 }
 // Health check
@@ -513,6 +513,22 @@ app.post('/api/obs/scene-item-visibility', async (req, res) => {
     try {
         await obsClient.setSceneItemVisible(String(req.body.sceneName), Number(req.body.sceneItemId), Boolean(req.body.visible));
         res.json({ ok: true, status: obsClient.getStatus() });
+    }
+    catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+});
+app.get('/api/obs/screenshot', async (req, res) => {
+    try {
+        const sourceName = String(req.query.sourceName ?? '').trim();
+        if (!sourceName) {
+            res.status(400).json({ error: 'sourceName is required' });
+            return;
+        }
+        const width = Number(req.query.width ?? 960);
+        const height = Number(req.query.height ?? 540);
+        const imageData = await obsClient.getSourceScreenshot(sourceName, width, height);
+        res.json({ ok: true, imageData });
     }
     catch (err) {
         res.status(400).json({ error: err instanceof Error ? err.message : String(err) });

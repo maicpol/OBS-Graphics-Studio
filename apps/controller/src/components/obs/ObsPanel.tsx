@@ -15,6 +15,18 @@ export const ObsPanel: React.FC = () => {
   const [autoReconnect, setAutoReconnect] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [sceneItemsByScene, setSceneItemsByScene] = useState<Record<string, typeof obsStatus.sceneItems>>({});
+  const [previewThumb, setPreviewThumb] = useState<Record<string, string>>({});
+
+  const loadItemsForScene = async (sceneName: string) => {
+    if (!sceneName || !obsStatus.connected) return;
+    try {
+      const items = await api.getObsSceneItems(sceneName);
+      setSceneItemsByScene((prev) => ({ ...prev, [sceneName]: items }));
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     api
@@ -280,11 +292,12 @@ export const ObsPanel: React.FC = () => {
                 <span className="font-bold text-white min-w-[140px]">{frame.name}</span>
                 <select
                   value={frame.obsBinding?.sceneName ?? ''}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const chosenScene = e.target.value;
                     updateElement(frame.id, {
                       obsBinding: {
-                        sceneName: e.target.value,
-                        sourceName: frame.obsBinding?.sourceName ?? '',
+                        sceneName: chosenScene,
+                        sourceName: '',
                         cropLeft: frame.obsBinding?.cropLeft ?? 0,
                         cropRight: frame.obsBinding?.cropRight ?? 0,
                         cropTop: frame.obsBinding?.cropTop ?? 0,
@@ -292,8 +305,9 @@ export const ObsPanel: React.FC = () => {
                         preserveAspectRatio: true,
                         syncVisibility: true,
                       },
-                    })
-                  }
+                    });
+                    loadItemsForScene(chosenScene);
+                  }}
                   className="bg-[#101622] border border-[#283652] rounded px-2 py-1 text-slate-200"
                 >
                   <option value="">Select OBS Scene...</option>
@@ -322,7 +336,7 @@ export const ObsPanel: React.FC = () => {
                   className="bg-[#101622] border border-[#283652] rounded px-2 py-1 text-slate-200"
                 >
                   <option value="">Select Window/Display Source...</option>
-                  {obsStatus.sceneItems.map((it) => (
+                  {(sceneItemsByScene[frame.obsBinding?.sceneName || obsStatus.currentScene || ''] ?? obsStatus.sceneItems).map((it) => (
                     <option key={it.sceneItemId} value={it.sourceName}>
                       {it.sourceName} ({it.sourceKind})
                     </option>
@@ -354,6 +368,31 @@ export const ObsPanel: React.FC = () => {
                 >
                   Sync Transform
                 </button>
+                <button
+                  disabled={!obsStatus.connected || !frame.obsBinding?.sourceName}
+                  onClick={() => {
+                    const srcName = frame.obsBinding?.sourceName;
+                    if (!srcName) return;
+                    fetch(`/api/obs/screenshot?sourceName=${encodeURIComponent(srcName)}&width=640&height=360`)
+                      .then(async (r) => {
+                        const d = await r.json();
+                        if (!r.ok) throw new Error(d.error ?? 'Failed to capture preview');
+                        setPreviewThumb((prev) => ({ ...prev, [frame.id]: d.imageData }));
+                        setMessage({ type: 'ok', text: `Captured live frame from "${srcName}".` });
+                      })
+                      .catch((err) => setMessage({ type: 'err', text: String(err) }));
+                  }}
+                  className="px-3 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 disabled:opacity-40 text-emerald-300 font-semibold"
+                >
+                  Test Preview
+                </button>
+                {previewThumb[frame.id] && (
+                  <img
+                    src={previewThumb[frame.id]}
+                    alt="OBS source preview"
+                    className="w-full max-w-sm rounded-lg border border-emerald-500/40 mt-1"
+                  />
+                )}
               </div>
             ))}
           </div>

@@ -170,6 +170,84 @@ const ThemedLogo: React.FC<ThemedLogoProps> = ({
   );
 };
 
+const ObsFramePreview: React.FC<{
+  sourceName?: string;
+  sceneName?: string;
+  mode: BroadcastStageProps['mode'];
+}> = ({ sourceName, sceneName, mode }) => {
+  const [imgUrl, setImgUrl] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (mode === 'output' || !sourceName) {
+      setImgUrl(null);
+      setErrMsg(null);
+      return;
+    }
+
+    let cancelled = false;
+    const fetchFrame = () => {
+      fetch(`/api/obs/screenshot?sourceName=${encodeURIComponent(sourceName)}&width=960&height=540`)
+        .then(async (r) => {
+          if (!r.ok) {
+            const body = await r.json().catch(() => ({}));
+            throw new Error(body.error ?? 'OBS not connected');
+          }
+          return r.json();
+        })
+        .then((data) => {
+          if (!cancelled && data?.imageData) {
+            setImgUrl(String(data.imageData));
+            setErrMsg(null);
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) setErrMsg(err instanceof Error ? err.message : 'Preview unavailable');
+        });
+    };
+
+    fetchFrame();
+    const timer = window.setInterval(fetchFrame, 1200);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [sourceName, mode]);
+
+  if (mode === 'output') return null;
+
+  if (imgUrl) {
+    return (
+      <div className="relative w-full h-full">
+        <img
+          src={imgUrl}
+          alt={sourceName}
+          className="w-full h-full object-contain pointer-events-none select-none"
+        />
+        <div className="pointer-events-none absolute top-3 left-3 px-2.5 py-1 rounded bg-slate-950/80 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">
+          LIVE OBS PREVIEW: {sourceName}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="text-center px-8 py-4 rounded-xl bg-slate-950/75 border border-white/10">
+      <div className="text-blue-400 text-sm uppercase tracking-[0.2em] font-semibold">
+        Live Presentation Capture Frame
+      </div>
+      <div className="text-white text-2xl font-bold mt-2">
+        {sourceName || 'No OBS Source Assigned'}
+      </div>
+      <div className="text-slate-400 text-base mt-1">
+        {sourceName
+          ? errMsg || `Waiting for live frame from ${sceneName || 'OBS'}...`
+          : 'Assign a Window/Display Capture source in OBS Connection'}
+      </div>
+    </div>
+  );
+};
+
 const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLifecycleState }> = ({
   data,
   lifecycle,
@@ -573,21 +651,11 @@ const StageItem: React.FC<StageItemProps> = ({
               boxShadow: boxShadow || undefined,
             }}
           >
-            {mode !== 'output' && (
-              <div className="text-center px-8 py-4 rounded-xl bg-slate-950/75 border border-white/10">
-                <div className="text-blue-400 text-sm uppercase tracking-[0.2em] font-semibold">
-                  Live Presentation Capture Frame
-                </div>
-                <div className="text-white text-2xl font-bold mt-2">
-                  {element.obsBinding?.sourceName || 'No OBS Source Assigned'}
-                </div>
-                <div className="text-slate-400 text-base mt-1">
-                  {element.obsBinding?.sceneName
-                    ? `OBS Scene: ${element.obsBinding.sceneName} • Synced transform`
-                    : 'Assign a Window/Display Capture source in OBS Connection'}
-                </div>
-              </div>
-            )}
+            <ObsFramePreview
+              sourceName={element.obsBinding?.sourceName}
+              sceneName={element.obsBinding?.sceneName}
+              mode={mode}
+            />
           </div>
         ) : element.type === 'circle' ? (
           <div

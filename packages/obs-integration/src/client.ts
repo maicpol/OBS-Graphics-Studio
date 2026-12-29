@@ -210,8 +210,10 @@ export class ObsStudioClient {
         },
       };
     });
-    this.status = { ...this.status, currentScene: sceneName, sceneItems: items };
-    this.emit();
+    if (!this.status.currentScene || this.status.currentScene === sceneName) {
+      this.status = { ...this.status, currentScene: sceneName, sceneItems: items };
+      this.emit();
+    }
     return items;
   }
 
@@ -245,6 +247,7 @@ export class ObsStudioClient {
       sceneName: input.sceneName,
       sceneItemId,
       sceneItemTransform: {
+        alignment: 5,
         positionX: Math.round(input.x),
         positionY: Math.round(input.y),
         boundsType: 'OBS_BOUNDS_SCALE_INNER',
@@ -270,6 +273,26 @@ export class ObsStudioClient {
   /**
    * Ensures a Browser Source pointing to the Studio transparent output URL exists in the target scene.
    */
+  /**
+   * Captures a real live frame thumbnail of an OBS source (Window Capture, Display Capture, etc.)
+   * using OBS WebSocket v5 GetSourceScreenshot.
+   */
+  async getSourceScreenshot(
+    sourceName: string,
+    imageWidth = 960,
+    imageHeight = 540
+  ): Promise<string> {
+    if (!this.status.connected) throw new Error('Not connected to OBS Studio');
+    const res = await this.obs.call('GetSourceScreenshot', {
+      sourceName,
+      imageFormat: 'jpeg',
+      imageWidth,
+      imageHeight,
+      imageCompressionQuality: 70,
+    });
+    return res.imageData;
+  }
+
   async createOrUpdateBrowserSource(
     sceneName: string,
     sourceName: string,

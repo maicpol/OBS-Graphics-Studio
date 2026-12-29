@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Sliders, Sparkles, Type as TypeIcon, Radio } from 'lucide-react';
 import { getActiveLayout, useStudioStore } from '../../store/useStudioStore';
 import { AnimationInspector } from '../animation/AnimationInspector';
+import { DirectCaptureControls } from '../obs/DirectCaptureControls';
 
 export const PropertiesPanel: React.FC = () => {
   const [tab, setTab] = useState<'design' | 'animation'>('design');
@@ -166,6 +167,12 @@ export const PropertiesPanel: React.FC = () => {
                     className="accent-blue-500 w-4 h-4"
                   />
                 </label>
+              </div>
+            )}
+
+            {(element.type === 'presentation_frame' || element.type === 'slideshow_frame') && (
+              <div className="p-2.5 rounded-lg bg-[#0b101b] border border-emerald-500/30">
+                <DirectCaptureControls frameId={element.id} compact />
               </div>
             )}
 

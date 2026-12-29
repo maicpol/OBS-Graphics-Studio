@@ -13,6 +13,8 @@ import type {
   Resolution,
   TransitionConfig,
 } from '@ogs/shared';
+import { getLocalCaptureStream, subscribeDirectCapture } from '../../lib/directCapture';
+import { getStudioSocket } from '../../lib/socket';
 
 export interface ActiveCommand {
   target: 'VISIBLE' | 'HIDDEN';
@@ -171,15 +173,133 @@ const ThemedLogo: React.FC<ThemedLogoProps> = ({
 };
 
 const ObsFramePreview: React.FC<{
+  frameId: string;
   sourceName?: string;
   sceneName?: string;
   mode: BroadcastStageProps['mode'];
-}> = ({ sourceName, sceneName, mode }) => {
+}> = ({ frameId, sourceName, sceneName, mode }) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [hasDirectStream, setHasDirectStream] = useState(false);
   const [imgUrl, setImgUrl] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
+  // Local Direct Capture stream (editor / preview / program)
   useEffect(() => {
-    if (mode === 'output' || !sourceName) {
+    if (mode === 'output') return;
+
+    const syncLocal = () => {
+      const stream = getLocalCaptureStream(frameId);
+      const vid = videoRef.current;
+      if (stream && vid) {
+        if (vid.srcObject !== stream) vid.srcObject = stream;
+        vid.play().catch(() => {});
+        setHasDirectStream(true);
+      } else {
+        if (vid) vid.srcObject = null;
+        setHasDirectStream(false);
+      }
+    };
+
+    syncLocal();
+    return subscribeDirectCapture(syncLocal);
+  }, [frameId, mode]);
+
+  // Remote WebRTC Direct Capture receiver (isolated OBS /output Browser Source)
+  useEffect(() => {
+    if (mode !== 'output') return;
+    const socket = getStudioSocket();
+    let pc: RTCPeerConnection | null = null;
+    let ownerId: string | null = null;
+
+    const cleanupPeer = () => {
+      if (pc) {
+        pc.close();
+        pc = null;
+      }
+      ownerId = null;
+      if (videoRef.current) videoRef.current.srcObject = null;
+      setHasDirectStream(false);
+    };
+
+    const requestStream = () => {
+      socket.emit('capture:request', { frameId });
+    };
+
+    const onAvailable = ({ frameId: fid }: { frameId: string }) => {
+      if (fid === frameId) requestStream();
+    };
+    const onActiveList = (list: string[]) => {
+      if (Array.isArray(list) && list.includes(frameId)) requestStream();
+    };
+    const onStopped = ({ frameId: fid }: { frameId: string }) => {
+      if (fid === frameId) cleanupPeer();
+    };
+    const onOffer = async (payload: {
+      frameId: string;
+      ownerSocketId: string;
+      sdp: RTCSessionDescriptionInit;
+    }) => {
+      if (payload.frameId !== frameId) return;
+      cleanupPeer();
+      ownerId = payload.ownerSocketId;
+      pc = new RTCPeerConnection({ iceServers: [] });
+
+      pc.ontrack = (ev) => {
+        const stream = ev.streams[0];
+        if (stream && videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+          setHasDirectStream(true);
+        }
+      };
+
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate && ownerId) {
+          socket.emit('capture:ice', {
+            frameId,
+            targetSocketId: ownerId,
+            candidate: ev.candidate.toJSON(),
+          });
+        }
+      };
+
+      await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      socket.emit('capture:answer', {
+        frameId,
+        ownerSocketId: payload.ownerSocketId,
+        sdp: pc.localDescription,
+      });
+    };
+    const onIce = async (payload: {
+      frameId: string;
+      candidate: RTCIceCandidateInit;
+    }) => {
+      if (payload.frameId !== frameId || !pc) return;
+      await pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
+    };
+
+    socket.on('capture:available', onAvailable);
+    socket.on('capture:activeList', onActiveList);
+    socket.on('capture:stopped', onStopped);
+    socket.on('capture:offer', onOffer);
+    socket.on('capture:ice', onIce);
+    requestStream();
+
+    return () => {
+      socket.off('capture:available', onAvailable);
+      socket.off('capture:activeList', onActiveList);
+      socket.off('capture:stopped', onStopped);
+      socket.off('capture:offer', onOffer);
+      socket.off('capture:ice', onIce);
+      cleanupPeer();
+    };
+  }, [frameId, mode]);
+
+  // Fallback OBS WebSocket screenshot preview (editor / preview only when no Direct Capture stream)
+  useEffect(() => {
+    if (mode === 'output' || hasDirectStream || !sourceName) {
       setImgUrl(null);
       setErrMsg(null);
       return;
@@ -212,38 +332,55 @@ const ObsFramePreview: React.FC<{
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [sourceName, mode]);
-
-  if (mode === 'output') return null;
-
-  if (imgUrl) {
-    return (
-      <div className="relative w-full h-full">
-        <img
-          src={imgUrl}
-          alt={sourceName}
-          className="w-full h-full object-contain pointer-events-none select-none"
-        />
-        <div className="pointer-events-none absolute top-3 left-3 px-2.5 py-1 rounded bg-slate-950/80 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">
-          LIVE OBS PREVIEW: {sourceName}
-        </div>
-      </div>
-    );
-  }
+  }, [sourceName, mode, hasDirectStream]);
 
   return (
-    <div className="text-center px-8 py-4 rounded-xl bg-slate-950/75 border border-white/10">
-      <div className="text-blue-400 text-sm uppercase tracking-[0.2em] font-semibold">
-        Live Presentation Capture Frame
-      </div>
-      <div className="text-white text-2xl font-bold mt-2">
-        {sourceName || 'No OBS Source Assigned'}
-      </div>
-      <div className="text-slate-400 text-base mt-1">
-        {sourceName
-          ? errMsg || `Waiting for live frame from ${sceneName || 'OBS'}...`
-          : 'Assign a Window/Display Capture source in OBS Connection'}
-      </div>
+    <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
+      <video
+        ref={videoRef}
+        autoPlay
+        muted
+        playsInline
+        className={`w-full h-full object-contain pointer-events-none select-none ${
+          hasDirectStream ? 'block' : 'hidden'
+        }`}
+      />
+
+      {hasDirectStream && mode !== 'output' && (
+        <div className="pointer-events-none absolute top-3 left-3 px-2.5 py-1 rounded bg-emerald-950/85 border border-emerald-400/60 text-emerald-300 text-xs font-bold flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          DIRECT LIVE CAPTURE → OBS /output
+        </div>
+      )}
+
+      {!hasDirectStream && mode !== 'output' && imgUrl && (
+        <div className="relative w-full h-full">
+          <img
+            src={imgUrl}
+            alt={sourceName}
+            className="w-full h-full object-contain pointer-events-none select-none"
+          />
+          <div className="pointer-events-none absolute top-3 left-3 px-2.5 py-1 rounded bg-slate-950/80 border border-blue-500/40 text-blue-300 text-xs font-semibold">
+            OBS SOURCE PREVIEW: {sourceName}
+          </div>
+        </div>
+      )}
+
+      {!hasDirectStream && mode !== 'output' && !imgUrl && (
+        <div className="text-center px-8 py-4 rounded-xl bg-slate-950/75 border border-white/10">
+          <div className="text-blue-400 text-sm uppercase tracking-[0.2em] font-semibold">
+            Live Presentation / Video Frame
+          </div>
+          <div className="text-white text-2xl font-bold mt-2">
+            {sourceName || 'Ready for Direct Capture'}
+          </div>
+          <div className="text-slate-400 text-base mt-1">
+            {sourceName
+              ? errMsg || `Waiting for live frame from ${sceneName || 'OBS'}...`
+              : 'Click "Capture Window" or "Capture Camera" in Properties'}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -652,6 +789,7 @@ const StageItem: React.FC<StageItemProps> = ({
             }}
           >
             <ObsFramePreview
+              frameId={element.id}
               sourceName={element.obsBinding?.sourceName}
               sceneName={element.obsBinding?.sceneName}
               mode={mode}

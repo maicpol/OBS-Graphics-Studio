@@ -40,6 +40,7 @@ let programOutputState = {
     updatedAt: Date.now(),
 };
 let seqCounter = 0;
+const activeCaptureFrames = new Map(); // frameId -> ownerSocketId
 const autoTimers = new Map();
 function clearAutoTimer(key) {
     const t = autoTimers.get(key);
@@ -130,6 +131,61 @@ io.on('connection', (socket) => {
     });
     socket.emit('obs:status', obsClient.getStatus());
     socket.emit('hymnal:sync', hymnalService.getState());
+    // Inform newly connected /output or controller of currently live direct capture streams
+    socket.emit('capture:activeList', Array.from(activeCaptureFrames.keys()));
+    socket.on('capture:available', (payload) => {
+        if (!payload?.frameId)
+            return;
+        activeCaptureFrames.set(payload.frameId, socket.id);
+        socket.broadcast.emit('capture:available', { frameId: payload.frameId, ownerSocketId: socket.id });
+    });
+    socket.on('capture:stopped', (payload) => {
+        if (!payload?.frameId)
+            return;
+        activeCaptureFrames.delete(payload.frameId);
+        socket.broadcast.emit('capture:stopped', { frameId: payload.frameId });
+    });
+    socket.on('capture:request', (payload) => {
+        const ownerId = activeCaptureFrames.get(payload?.frameId);
+        if (ownerId) {
+            io.to(ownerId).emit('capture:request', { frameId: payload.frameId, viewerSocketId: socket.id });
+        }
+    });
+    socket.on('capture:offer', (payload) => {
+        if (!payload?.viewerSocketId)
+            return;
+        io.to(payload.viewerSocketId).emit('capture:offer', {
+            frameId: payload.frameId,
+            ownerSocketId: socket.id,
+            sdp: payload.sdp,
+        });
+    });
+    socket.on('capture:answer', (payload) => {
+        if (!payload?.ownerSocketId)
+            return;
+        io.to(payload.ownerSocketId).emit('capture:answer', {
+            frameId: payload.frameId,
+            viewerSocketId: socket.id,
+            sdp: payload.sdp,
+        });
+    });
+    socket.on('capture:ice', (payload) => {
+        if (!payload?.targetSocketId)
+            return;
+        io.to(payload.targetSocketId).emit('capture:ice', {
+            frameId: payload.frameId,
+            fromSocketId: socket.id,
+            candidate: payload.candidate,
+        });
+    });
+    socket.on('disconnect', () => {
+        for (const [frameId, ownerId] of Array.from(activeCaptureFrames.entries())) {
+            if (ownerId === socket.id) {
+                activeCaptureFrames.delete(frameId);
+                socket.broadcast.emit('capture:stopped', { frameId });
+            }
+        }
+    });
     socket.on('hymnal:control', (payload) => {
         const { action, ...rest } = payload;
         hymnalService.control(action, rest);

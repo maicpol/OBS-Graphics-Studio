@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Wifi, WifiOff, RefreshCw, Eye, EyeOff, MonitorPlay, PlusSquare } from 'lucide-react';
 import { api } from '../../lib/api';
 import { getActiveLayout, useStudioStore } from '../../store/useStudioStore';
+import { DirectCaptureControls } from './DirectCaptureControls';
 
 export const ObsPanel: React.FC = () => {
   const obsStatus = useStudioStore((s) => s.obsStatus);
@@ -289,6 +290,9 @@ export const ObsPanel: React.FC = () => {
                 key={frame.id}
                 className="p-3 rounded-lg bg-[#161e2e] border border-[#283652] flex flex-wrap items-center gap-3 text-xs"
               >
+                <div className="w-full pb-2 mb-1 border-b border-[#23314c]">
+                  <DirectCaptureControls frameId={frame.id} />
+                </div>
                 <span className="font-bold text-white min-w-[140px]">{frame.name}</span>
                 <select
                   value={frame.obsBinding?.sceneName ?? ''}

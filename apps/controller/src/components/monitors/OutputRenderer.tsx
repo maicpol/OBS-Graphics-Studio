@@ -96,7 +96,9 @@ export const OutputRenderer: React.FC = () => {
   return (
     <div className="fixed inset-0 w-screen h-screen bg-transparent overflow-hidden pointer-events-none">
       <BroadcastStage
-        elements={outputState.elements}
+        elements={outputState.elements.filter(
+          (el) => el.type !== 'presentation_frame' && el.type !== 'slideshow_frame'
+        )}
         resolution={outputState.resolution}
         activeStates={outputState.activeStates}
         mode="output"

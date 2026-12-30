@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import {
+  DEFAULT_SETTINGS,
+  type BroadcastSyncMessage,
+  type OutputState,
+} from '@ogs/shared';
 import { getStudioSocket } from '../../lib/socket';
+import { BroadcastStage } from './BroadcastStage';
 
 function hexToRgba(hex: string, alpha: number): string {
   const clean = (hex || '#000000').replace('#', '');
@@ -11,20 +17,33 @@ function hexToRgba(hex: string, alpha: number): string {
 }
 
 /**
- * Dedicated transparent OBS Browser Source route (/bible-output) for Bible Verses.
- * Editorial quote-card style: adapts to text width/height by default, with feathered
- * dark scrim backdrop, quotation marks, and full live customization.
+ * Dedicated transparent OBS Browser Source route (/bible-output).
+ * Hosts BOTH the live Presentation / Slideshow Frame (behind) AND the
+ * customizable center-anchored Bible verse quote card (on top).
  */
 export const BibleOutputRenderer: React.FC = () => {
   const [bible, setBible] = useState<any>(null);
+  const [outputState, setOutputState] = useState<OutputState>({
+    resolution: DEFAULT_SETTINGS.resolution,
+    elements: [],
+    activeStates: {},
+    transition: { type: 'fade', duration: 0.5 },
+    updatedAt: Date.now(),
+  });
 
   useEffect(() => {
     document.documentElement.classList.add('ogs-output-mode');
     document.body.classList.add('ogs-output-mode');
 
     const socket = getStudioSocket();
-    const onSync = (next: any) => setBible(next);
-    socket.on('bible:sync', onSync);
+    const onBibleSync = (next: any) => setBible(next);
+    const onBroadcastSync = (msg: BroadcastSyncMessage) => {
+      if (msg.state) setOutputState(msg.state);
+    };
+    socket.on('bible:sync', onBibleSync);
+    socket.on('broadcast:sync', onBroadcastSync);
+    socket.on('connect', () => socket.emit('output:requestSync'));
+    socket.emit('output:requestSync');
 
     fetch('/api/bible/state')
       .then((r) => (r.ok ? r.json() : null))
@@ -33,19 +52,27 @@ export const BibleOutputRenderer: React.FC = () => {
       })
       .catch(() => {});
 
+    fetch('/api/output/state')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setOutputState(data as OutputState);
+      })
+      .catch(() => {});
+
     return () => {
-      socket.off('bible:sync', onSync);
+      socket.off('bible:sync', onBibleSync);
+      socket.off('broadcast:sync', onBroadcastSync);
       document.documentElement.classList.remove('ogs-output-mode');
       document.body.classList.remove('ogs-output-mode');
     };
   }, []);
 
-  if (!bible) {
-    return <div className="fixed inset-0 bg-transparent pointer-events-none" />;
-  }
+  const presentationElements = outputState.elements.filter(
+    (el) => el.type === 'presentation_frame' || el.type === 'slideshow_frame'
+  );
 
-  const st = bible.style ?? {};
-  const showBible = Boolean(bible.displayEnabled && bible.activeText?.trim());
+  const st = bible?.style ?? {};
+  const showBible = Boolean(bible?.displayEnabled && bible?.activeText?.trim());
   const bgOpacity = st.backgroundOpacity ?? 0.82;
   const hasBg = st.showBackground !== false && bgOpacity > 0;
   const feather = Math.max(0, Math.min(180, st.backgroundFeather ?? 56));
@@ -96,99 +123,114 @@ export const BibleOutputRenderer: React.FC = () => {
       : { backgroundColor: bgRgba };
 
   const displayText =
-    st.showQuotes !== false && bible.activeText
+    bible?.activeText && st.showQuotes !== false
       ? `“${String(bible.activeText).trim()}”`
-      : bible.activeText;
+      : bible?.activeText ?? '';
 
   return (
     <div className="fixed inset-0 w-screen h-screen bg-transparent overflow-hidden pointer-events-none">
-      <div
-        className={`fixed inset-x-0 flex ${justifyClass} px-14`}
-        style={{
-          bottom: `${baseBottom}px`,
-          opacity: showBible ? 1 : 0,
-          willChange: 'transform, opacity',
-          contain: 'layout style',
-          isolation: 'isolate',
-          transform: showBible
-            ? `translate3d(${offsetX}px, 50%, 0)`
-            : `translate3d(${offsetX}px, calc(50% + 20px), 0)`,
-          transition:
-            'opacity 320ms cubic-bezier(0.16, 1, 0.3, 1), transform 420ms cubic-bezier(0.16, 1, 0.3, 1)',
-        }}
-      >
+      {/* Presentation / Slideshow Frames (moved from /output into /bible-output) */}
+      {presentationElements.length > 0 && (
+        <div className="fixed inset-0 z-0 pointer-events-none">
+          <BroadcastStage
+            elements={presentationElements}
+            resolution={outputState.resolution}
+            activeStates={outputState.activeStates}
+            mode="output"
+            transparent
+          />
+        </div>
+      )}
+
+      {/* Bible Verse Overlay (rendered on top of Presentation Frame, anchored at its vertical center) */}
+      {bible && (
         <div
-          className={`relative inline-flex flex-col justify-center ${textAlignClass}`}
+          className={`fixed inset-x-0 z-20 flex ${justifyClass} px-14`}
           style={{
-            width: autoSize ? 'fit-content' : `${maxW}px`,
-            maxWidth: `${maxW}px`,
-            minHeight: !autoSize && (st.minHeight ?? 0) > 0 ? `${st.minHeight}px` : undefined,
-            paddingLeft: `${padX}px`,
-            paddingRight: `${padX}px`,
-            paddingTop: `${padY}px`,
-            paddingBottom: `${padY}px`,
+            bottom: `${baseBottom}px`,
+            opacity: showBible ? 1 : 0,
+            willChange: 'transform, opacity',
+            contain: 'layout style',
+            isolation: 'isolate',
+            transform: showBible
+              ? `translate3d(${offsetX}px, 50%, 0)`
+              : `translate3d(${offsetX}px, calc(50% + 20px), 0)`,
+            transition:
+              'opacity 320ms cubic-bezier(0.16, 1, 0.3, 1), transform 420ms cubic-bezier(0.16, 1, 0.3, 1)',
           }}
         >
-          {/* Feathered editorial backdrop layer (adapts cleanly to text bounding box) */}
-          {hasBg && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -z-10"
-              style={{
-                inset: feather > 0 ? `-${Math.round(feather * 0.45)}px` : '0',
-                borderRadius: `${(st.backgroundRadius ?? 20) + Math.round(feather * 0.35)}px`,
-                filter: feather > 0 ? `blur(${feather}px)` : undefined,
-                border:
-                  (st.backgroundBorderWidth ?? 0) > 0 && feather === 0
-                    ? `${st.backgroundBorderWidth}px solid ${st.backgroundBorderColor ?? 'rgba(255,255,255,0.22)'}`
-                    : undefined,
-                borderLeft:
-                  st.showAccentBar && feather === 0
-                    ? `5px solid ${st.accentColor ?? '#facc15'}`
-                    : undefined,
-                ...bgStyle,
-              }}
-            />
-          )}
-
-          {/* Crisp main verse quote */}
           <div
-            className="relative z-10 whitespace-pre-line"
+            className={`relative inline-flex flex-col justify-center ${textAlignClass}`}
             style={{
-              fontSize: `${st.fontSize ?? 46}px`,
-              fontWeight: st.fontWeight ?? 500,
-              fontStyle: st.fontStyle ?? 'normal',
-              textTransform: st.textTransform ?? 'none',
-              letterSpacing: `${st.letterSpacing ?? 0}px`,
-              lineHeight: st.lineHeight ?? 1.32,
-              color: st.textColor ?? '#ffffff',
-              fontFamily: st.fontFamily ?? '"Oswald", "Barlow Condensed", "Segoe UI", system-ui, sans-serif',
-              WebkitTextStroke: outlineW > 0 ? `${outlineW * 2}px ${outlineCol}` : undefined,
-              paintOrder: outlineW > 0 ? 'stroke fill' : undefined,
-              textShadow: outlineShadow,
+              width: autoSize ? 'fit-content' : `${maxW}px`,
+              maxWidth: `${maxW}px`,
+              minHeight: !autoSize && (st.minHeight ?? 0) > 0 ? `${st.minHeight}px` : undefined,
+              paddingLeft: `${padX}px`,
+              paddingRight: `${padX}px`,
+              paddingTop: `${padY}px`,
+              paddingBottom: `${padY}px`,
             }}
           >
-            {displayText}
-          </div>
+            {hasBg && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -z-10"
+                style={{
+                  inset: feather > 0 ? `-${Math.round(feather * 0.45)}px` : '0',
+                  borderRadius: `${(st.backgroundRadius ?? 20) + Math.round(feather * 0.35)}px`,
+                  filter: feather > 0 ? `blur(${feather}px)` : undefined,
+                  border:
+                    (st.backgroundBorderWidth ?? 0) > 0 && feather === 0
+                      ? `${st.backgroundBorderWidth}px solid ${st.backgroundBorderColor ?? 'rgba(255,255,255,0.22)'}`
+                      : undefined,
+                  borderLeft:
+                    st.showAccentBar && feather === 0
+                      ? `5px solid ${st.accentColor ?? '#facc15'}`
+                      : undefined,
+                  ...bgStyle,
+                }}
+              />
+            )}
 
-          {/* Reference line (e.g. "John 3:16 (KJV)") styled like the quote attribution */}
-          {st.showReference !== false && bible.activeReference && (
             <div
-              className={`relative z-10 mt-3 ${refAlignClass}`}
+              className="relative z-10 whitespace-pre-line"
               style={{
-                fontSize: `${Math.max(18, Math.round((st.fontSize ?? 46) * 0.62))}px`,
-                fontWeight: Math.max(300, (st.fontWeight ?? 500) - 100),
-                color: st.accentColor ?? '#facc15',
-                fontFamily: st.fontFamily ?? '"Oswald", "Barlow Condensed", "Segoe UI", system-ui, sans-serif',
-                letterSpacing: '0.02em',
-                textShadow: hasBg ? '0 2px 10px rgba(0,0,0,0.65)' : outlineShadow,
+                fontSize: `${st.fontSize ?? 46}px`,
+                fontWeight: st.fontWeight ?? 500,
+                fontStyle: st.fontStyle ?? 'normal',
+                textTransform: st.textTransform ?? 'none',
+                letterSpacing: `${st.letterSpacing ?? 0}px`,
+                lineHeight: st.lineHeight ?? 1.32,
+                color: st.textColor ?? '#ffffff',
+                fontFamily:
+                  st.fontFamily ?? '"Oswald", "Barlow Condensed", "Segoe UI", system-ui, sans-serif',
+                WebkitTextStroke: outlineW > 0 ? `${outlineW * 2}px ${outlineCol}` : undefined,
+                paintOrder: outlineW > 0 ? 'stroke fill' : undefined,
+                textShadow: outlineShadow,
               }}
             >
-              {bible.activeReference}
+              {displayText}
             </div>
-          )}
+
+            {st.showReference !== false && bible.activeReference && (
+              <div
+                className={`relative z-10 mt-3 ${refAlignClass}`}
+                style={{
+                  fontSize: `${Math.max(18, Math.round((st.fontSize ?? 46) * 0.62))}px`,
+                  fontWeight: Math.max(300, (st.fontWeight ?? 500) - 100),
+                  color: st.accentColor ?? '#facc15',
+                  fontFamily:
+                    st.fontFamily ?? '"Oswald", "Barlow Condensed", "Segoe UI", system-ui, sans-serif',
+                  letterSpacing: '0.02em',
+                  textShadow: hasBg ? '0 2px 10px rgba(0,0,0,0.65)' : outlineShadow,
+                }}
+              >
+                {bible.activeReference}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

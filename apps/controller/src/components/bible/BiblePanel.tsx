@@ -125,6 +125,18 @@ export const BiblePanel: React.FC = () => {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [highlightIdx, setHighlightIdx] = useState(0);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const previewBoxRef = React.useRef<HTMLDivElement | null>(null);
+  const [dragInfo, setDragInfo] = useState<{
+    mode: 'move' | 'resize-w';
+    startX: number;
+    startY: number;
+    origOffsetX: number;
+    origBottom: number;
+    origWidth: number;
+  } | null>(null);
+  const [draftOffset, setDraftOffset] = useState<{ x: number; bottom: number; width: number } | null>(null);
+  const [editingInline, setEditingInline] = useState(false);
+  const [inlineText, setInlineText] = useState('');
 
   useEffect(() => {
     const socket = getStudioSocket();
@@ -146,6 +158,46 @@ export const BiblePanel: React.FC = () => {
       socket.off('bible:sync', onSync);
     };
   }, []);
+
+  useEffect(() => {
+    if (!dragInfo) return;
+    const onMove = (e: PointerEvent) => {
+      const box = previewBoxRef.current;
+      if (!box) return;
+      const scale = 1920 / Math.max(1, box.getBoundingClientRect().width);
+      const dx = (e.clientX - dragInfo.startX) * scale;
+      const dy = (e.clientY - dragInfo.startY) * scale;
+      if (dragInfo.mode === 'move') {
+        const nextX = Math.max(-700, Math.min(700, Math.round(dragInfo.origOffsetX + dx)));
+        const nextBottom = Math.max(20, Math.min(850, Math.round(dragInfo.origBottom - dy)));
+        setDraftOffset({ x: nextX, bottom: nextBottom, width: dragInfo.origWidth });
+      } else {
+        const nextW = Math.max(260, Math.min(1880, Math.round(dragInfo.origWidth + dx)));
+        setDraftOffset({ x: dragInfo.origOffsetX, bottom: dragInfo.origBottom, width: nextW });
+      }
+    };
+    const onUp = () => {
+      setDraftOffset((cur) => {
+        if (cur) {
+          sendControl('setStyle', {
+            style: {
+              horizontalOffset: cur.x,
+              bottomOffset: cur.bottom,
+              boxWidth: cur.width,
+            },
+          });
+        }
+        return null;
+      });
+      setDragInfo(null);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [dragInfo]);
 
   const sendControl = (action: string, payload: Record<string, unknown> = {}) => {
     getStudioSocket().emit('bible:control', { action, ...payload });
@@ -428,7 +480,7 @@ export const BiblePanel: React.FC = () => {
           </div>
         </div>
 
-        {/* Real-Time 16:9 Preview (scaled from 1920x1080, updates live before going on air) */}
+        {/* Real-Time Interactive 16:9 Preview (Drag to move, edge handle to resize, double-click to edit) */}
         {(() => {
           const st = state.style;
           const previewVerse = state.verses[state.currentVerseIndex] ?? state.verses[0];
@@ -445,7 +497,9 @@ export const BiblePanel: React.FC = () => {
           const refAlign = st.referenceAlign ?? (align === 'left' ? 'right' : align);
           const refAlignClass = refAlign === 'left' ? 'text-left' : refAlign === 'right' ? 'text-right' : 'text-center';
           const autoSize = st.autoSize !== false;
-          const maxW = Math.min(1880, Math.max(260, st.boxWidth ?? 960));
+          const liveOffsetX = draftOffset?.x ?? st.horizontalOffset ?? 0;
+          const liveBottom = draftOffset?.bottom ?? st.bottomOffset ?? 160;
+          const liveMaxW = Math.min(1880, Math.max(260, draftOffset?.width ?? st.boxWidth ?? 960));
           const bgRgba = hexToRgba(st.backgroundColor ?? '#000000', bgOpacity);
           const displayText = st.showQuotes !== false ? `\u201C${previewText}\u201D` : previewText;
           const outlineShadow =
@@ -465,20 +519,25 @@ export const BiblePanel: React.FC = () => {
             <div className="shrink-0 space-y-1">
               <div className="flex items-center justify-between text-[10px]">
                 <span className="font-bold uppercase tracking-wider text-slate-400">
-                  16:9 Live Preview
+                  16:9 Preview · Drag to Move
                 </span>
-                <span className={`flex items-center gap-1 font-bold ${state.displayEnabled ? 'text-emerald-400' : 'text-slate-400'}`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${state.displayEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
-                  {state.displayEnabled ? 'ON AIR' : 'PREVIEW (HIDDEN)'}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[9px] text-amber-300/90">
+                    X:{liveOffsetX} Y:{liveBottom} W:{liveMaxW}
+                  </span>
+                  <span className={`flex items-center gap-1 font-bold ${state.displayEnabled ? 'text-emerald-400' : 'text-slate-400'}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${state.displayEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+                    {state.displayEnabled ? 'ON AIR' : 'PREVIEW'}
+                  </span>
+                </div>
               </div>
               <div
-                className="relative w-full aspect-video rounded-lg overflow-hidden border border-[#283652] bg-gradient-to-br from-[#1f2937] via-[#374151] to-[#111827]"
+                ref={previewBoxRef}
+                className="relative w-full aspect-video rounded-lg overflow-hidden border border-[#283652] bg-gradient-to-br from-[#1f2937] via-[#374151] to-[#111827] select-none"
                 style={{ containerType: 'inline-size' }}
               >
-                {/* Scaled 1920x1080 virtual canvas mapped cleanly via CSS scale */}
                 <div
-                  className="pointer-events-none absolute top-0 left-0 origin-top-left"
+                  className="absolute top-0 left-0 origin-top-left"
                   style={{
                     width: '1920px',
                     height: '1080px',
@@ -488,15 +547,36 @@ export const BiblePanel: React.FC = () => {
                   <div
                     className={`absolute inset-x-0 flex ${justifyClass} px-14`}
                     style={{
-                      bottom: `${st.bottomOffset ?? 160}px`,
-                      transform: `translate3d(${st.horizontalOffset ?? 0}px, 0, 0)`,
+                      bottom: `${liveBottom}px`,
+                      transform: `translate3d(${liveOffsetX}px, 0, 0)`,
                     }}
                   >
                     <div
-                      className={`relative inline-block ${textAlignClass}`}
+                      onPointerDown={(e) => {
+                        if (editingInline) return;
+                        e.preventDefault();
+                        setDragInfo({
+                          mode: 'move',
+                          startX: e.clientX,
+                          startY: e.clientY,
+                          origOffsetX: st.horizontalOffset ?? 0,
+                          origBottom: st.bottomOffset ?? 160,
+                          origWidth: st.boxWidth ?? 960,
+                        });
+                      }}
+                      onDoubleClick={() => {
+                        setInlineText(previewText);
+                        setEditingInline(true);
+                      }}
+                      title="Drag to reposition · Drag right edge to resize width · Double-click to edit text"
+                      className={`group relative inline-block ${textAlignClass} ${
+                        editingInline ? 'cursor-text' : dragInfo?.mode === 'move' ? 'cursor-grabbing' : 'cursor-grab'
+                      } ring-2 ${
+                        dragInfo ? 'ring-amber-400' : 'ring-transparent hover:ring-amber-400/70'
+                      } rounded-lg transition-shadow`}
                       style={{
-                        width: autoSize ? 'fit-content' : `${maxW}px`,
-                        maxWidth: `${maxW}px`,
+                        width: autoSize ? 'fit-content' : `${liveMaxW}px`,
+                        maxWidth: `${liveMaxW}px`,
                         minHeight: !autoSize && (st.minHeight ?? 0) > 0 ? `${st.minHeight}px` : undefined,
                         paddingLeft: `${st.backgroundPaddingX ?? 44}px`,
                         paddingRight: `${st.backgroundPaddingX ?? 44}px`,
@@ -507,7 +587,7 @@ export const BiblePanel: React.FC = () => {
                       {hasBg && (
                         <div
                           aria-hidden="true"
-                          className="absolute -z-0"
+                          className="pointer-events-none absolute -z-0"
                           style={{
                             inset: feather > 0 ? `-${Math.round(feather * 0.45)}px` : '0',
                             borderRadius: `${(st.backgroundRadius ?? 20) + Math.round(feather * 0.35)}px`,
@@ -523,24 +603,54 @@ export const BiblePanel: React.FC = () => {
                           }}
                         />
                       )}
-                      <div
-                        className="relative z-10 whitespace-pre-line"
-                        style={{
-                          fontSize: `${st.fontSize ?? 46}px`,
-                          fontWeight: st.fontWeight ?? 500,
-                          fontStyle: st.fontStyle ?? 'normal',
-                          textTransform: st.textTransform ?? 'none',
-                          letterSpacing: `${st.letterSpacing ?? 0}px`,
-                          lineHeight: st.lineHeight ?? 1.32,
-                          color: st.textColor ?? '#ffffff',
-                          fontFamily: st.fontFamily ?? '"Oswald", "Barlow Condensed", "Segoe UI", system-ui, sans-serif',
-                          WebkitTextStroke: outlineW > 0 ? `${outlineW * 2}px ${outlineCol}` : undefined,
-                          paintOrder: outlineW > 0 ? 'stroke fill' : undefined,
-                          textShadow: outlineShadow,
-                        }}
-                      >
-                        {displayText}
-                      </div>
+
+                      {editingInline ? (
+                        <textarea
+                          autoFocus
+                          value={inlineText}
+                          onChange={(e) => setInlineText(e.target.value)}
+                          onBlur={() => {
+                            setEditingInline(false);
+                            if (previewVerse && inlineText.trim() && inlineText !== previewVerse.text) {
+                              const nextVerses = state.verses.map((v, idx) =>
+                                idx === (state.currentVerseIndex ?? 0) ? { ...v, text: inlineText.trim() } : v
+                              );
+                              setState({ ...state, verses: nextVerses });
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') setEditingInline(false);
+                          }}
+                          rows={3}
+                          className="relative z-20 w-full min-w-[420px] bg-black/60 border border-amber-400 rounded p-2 text-white outline-none resize-none"
+                          style={{
+                            fontSize: `${st.fontSize ?? 46}px`,
+                            fontWeight: st.fontWeight ?? 500,
+                            lineHeight: st.lineHeight ?? 1.32,
+                            fontFamily: st.fontFamily ?? '"Oswald", "Barlow Condensed", "Segoe UI", system-ui, sans-serif',
+                          }}
+                        />
+                      ) : (
+                        <div
+                          className="relative z-10 whitespace-pre-line"
+                          style={{
+                            fontSize: `${st.fontSize ?? 46}px`,
+                            fontWeight: st.fontWeight ?? 500,
+                            fontStyle: st.fontStyle ?? 'normal',
+                            textTransform: st.textTransform ?? 'none',
+                            letterSpacing: `${st.letterSpacing ?? 0}px`,
+                            lineHeight: st.lineHeight ?? 1.32,
+                            color: st.textColor ?? '#ffffff',
+                            fontFamily: st.fontFamily ?? '"Oswald", "Barlow Condensed", "Segoe UI", system-ui, sans-serif',
+                            WebkitTextStroke: outlineW > 0 ? `${outlineW * 2}px ${outlineCol}` : undefined,
+                            paintOrder: outlineW > 0 ? 'stroke fill' : undefined,
+                            textShadow: outlineShadow,
+                          }}
+                        >
+                          {displayText}
+                        </div>
+                      )}
+
                       {st.showReference !== false && (
                         <div
                           className={`relative z-10 mt-3 ${refAlignClass}`}
@@ -555,6 +665,24 @@ export const BiblePanel: React.FC = () => {
                           {previewRef}
                         </div>
                       )}
+
+                      {/* Right-edge resize handle for dragging max wrap width */}
+                      <div
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          e.preventDefault();
+                          setDragInfo({
+                            mode: 'resize-w',
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            origOffsetX: st.horizontalOffset ?? 0,
+                            origBottom: st.bottomOffset ?? 160,
+                            origWidth: st.boxWidth ?? 960,
+                          });
+                        }}
+                        title="Drag to resize wrap width"
+                        className="absolute -right-3 top-1/2 -translate-y-1/2 w-5 h-24 rounded-full bg-amber-400/90 opacity-0 group-hover:opacity-100 cursor-ew-resize z-30 shadow-lg border-2 border-black"
+                      />
                     </div>
                   </div>
                 </div>

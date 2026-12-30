@@ -855,6 +855,46 @@ export const HymnalPanel: React.FC = () => {
                       className="w-full h-6 rounded cursor-pointer bg-transparent"
                     />
                   </div>
+                  <div className="col-span-2 pt-1 border-t border-[#1f2b42] space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className="px-2.5 py-1 rounded bg-blue-600/25 hover:bg-blue-600/40 border border-blue-500/40 text-blue-200 text-[10px] font-semibold cursor-pointer">
+                        Upload Lyrics BG Image / GIF
+                        <input
+                          type="file"
+                          accept=".png,.jpg,.jpeg,.webp,.svg,.gif"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            try {
+                              const asset = await api.uploadMedia(file, 'Backgrounds', 'lyrics-bg');
+                              sendControl('setStyle', {
+                                style: {
+                                  showBackground: true,
+                                  backgroundOpacity: state.style.backgroundOpacity || 0.85,
+                                  backgroundImageUrl: asset.url,
+                                  backgroundImageFit: 'cover',
+                                  backgroundImageOpacity: 0.9,
+                                },
+                              });
+                            } finally {
+                              e.target.value = '';
+                            }
+                          }}
+                        />
+                      </label>
+                      {state.style.backgroundImageUrl && (
+                        <button
+                          onClick={() =>
+                            sendControl('setStyle', { style: { backgroundImageUrl: '' } })
+                          }
+                          className="text-[10px] text-red-300 hover:underline"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
                   <label className="flex items-center gap-1.5 cursor-pointer text-[10px] text-slate-300 pt-3">
                     <input
                       type="checkbox"

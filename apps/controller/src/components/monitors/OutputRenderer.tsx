@@ -136,7 +136,7 @@ export const OutputRenderer: React.FC = () => {
             }}
           >
             <div
-              className={`${textAlignClass} ${hasBg ? 'shadow-2xl' : 'px-4 py-1'}`}
+              className={`relative overflow-hidden ${textAlignClass} ${hasBg ? 'shadow-2xl' : 'px-4 py-1'}`}
               style={
                 hasBg
                   ? {
@@ -177,6 +177,19 @@ export const OutputRenderer: React.FC = () => {
                     }
               }
             >
+              {hasBg && hymnal.style.backgroundImageUrl && (
+                <img
+                  src={hymnal.style.backgroundImageUrl}
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none select-none absolute inset-0 w-full h-full"
+                  style={{
+                    objectFit: hymnal.style.backgroundImageFit ?? 'cover',
+                    opacity: hymnal.style.backgroundImageOpacity ?? 0.9,
+                    zIndex: 0,
+                  }}
+                />
+              )}
               {hymnal.style.showTitle && hymnal.selectedTitle && (
                 <div
                   className="uppercase tracking-[0.2em] font-bold mb-1.5"
@@ -190,7 +203,7 @@ export const OutputRenderer: React.FC = () => {
                 </div>
               )}
               <div
-                className="font-bold whitespace-pre-line leading-snug"
+                className="relative z-10 font-bold whitespace-pre-line leading-snug"
                 style={{
                   fontSize: `${hymnal.style.fontSize}px`,
                   fontWeight: hymnal.style.fontWeight ?? 800,

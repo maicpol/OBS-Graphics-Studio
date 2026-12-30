@@ -398,6 +398,29 @@ const LiveBroadcastClock: React.FC = () => {
   return <>{label}</>;
 };
 
+const BgImageLayer: React.FC<{
+  url?: string;
+  fit?: 'cover' | 'contain' | 'fill';
+  opacity?: number;
+  borderRadius?: string;
+}> = ({ url, fit = 'cover', opacity = 1, borderRadius }) => {
+  if (!url) return null;
+  return (
+    <img
+      src={url}
+      alt=""
+      aria-hidden="true"
+      className="pointer-events-none select-none absolute inset-0 w-full h-full"
+      style={{
+        objectFit: fit,
+        opacity,
+        borderRadius,
+        zIndex: 0,
+      }}
+    />
+  );
+};
+
 function cineStyle(
   lifecycle: AnimationLifecycleState,
   inAnim: string,
@@ -473,6 +496,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
                 boxShadow: '0 14px 36px rgba(0,0,0,0.5)',
               }}
             >
+              <BgImageLayer url={data.backgroundImageUrl} fit={data.backgroundImageFit} opacity={data.backgroundImageOpacity ?? 0.9} />
               <div className="pointer-events-none absolute inset-0" style={{ background: glossyOverlay }} />
 
               {/* Left Channel badge — upright wrapper outside animation */}
@@ -580,6 +604,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
                 boxShadow: '0 14px 36px rgba(0,0,0,0.52)',
               }}
             >
+              <BgImageLayer url={data.backgroundImageUrl} fit={data.backgroundImageFit} opacity={data.backgroundImageOpacity ?? 0.9} />
               <div className="pointer-events-none absolute inset-0" style={{ background: glossyOverlay }} />
               {/* Upright container holds un-skew so logo & title are ALWAYS straight */}
               <div
@@ -742,6 +767,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
         ...cineStyle(lifecycle, 'ogsCineSlideInL', 'ogsCineSlideOutL', 0, step * 2.4, 0.52, 0.34),
       }}
     >
+      <BgImageLayer url={data.backgroundImageUrl} fit={data.backgroundImageFit} opacity={data.backgroundImageOpacity ?? 0.9} />
       {/* Accent bar enters first */}
       {!isCenter && (
         <div
@@ -1149,13 +1175,15 @@ const StageItem: React.FC<StageItemProps> = ({
           </div>
         ) : element.type === 'circle' ? (
           <div
-            className="w-full h-full rounded-full"
+            className="relative w-full h-full rounded-full overflow-hidden"
             style={{
               background: bgStyle,
               border: st.borderWidth ? `${st.borderWidth}px solid ${st.borderColor}` : undefined,
               boxShadow: boxShadow || undefined,
             }}
-          />
+          >
+            <BgImageLayer url={st.backgroundImageUrl} fit={st.backgroundImageFit} opacity={st.backgroundImageOpacity ?? 1} />
+          </div>
         ) : element.type === 'line' ? (
           <div
             className="w-full"
@@ -1167,7 +1195,7 @@ const StageItem: React.FC<StageItemProps> = ({
           />
         ) : element.type === 'text' ? (
           <div
-            className="w-full h-full flex items-center px-6 py-3 whitespace-pre-line overflow-hidden"
+            className="relative w-full h-full flex items-center px-6 py-3 whitespace-pre-line overflow-hidden"
             style={{
               background: bgStyle,
               borderRadius: `${st.borderRadius}px`,
@@ -1190,11 +1218,12 @@ const StageItem: React.FC<StageItemProps> = ({
               textTransform: st.textTransform,
             }}
           >
-            {element.text || element.name}
+            <BgImageLayer url={st.backgroundImageUrl} fit={st.backgroundImageFit} opacity={st.backgroundImageOpacity ?? 0.9} />
+            <span className="relative z-10 w-full">{element.text || element.name}</span>
           </div>
         ) : (
           <div
-            className="w-full h-full"
+            className="relative w-full h-full overflow-hidden"
             style={{
               background: bgStyle,
               borderRadius:
@@ -1220,7 +1249,9 @@ const StageItem: React.FC<StageItemProps> = ({
                             ? 'polygon(36% 0%, 64% 0%, 64% 36%, 100% 36%, 100% 64%, 64% 64%, 64% 100%, 36% 100%, 36% 64%, 0% 64%, 0% 36%, 36% 36%)'
                             : undefined,
             }}
-          />
+          >
+            <BgImageLayer url={st.backgroundImageUrl} fit={st.backgroundImageFit} opacity={st.backgroundImageOpacity ?? 1} />
+          </div>
         )}
       </div>
 

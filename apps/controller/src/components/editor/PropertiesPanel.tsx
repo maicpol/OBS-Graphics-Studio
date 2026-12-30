@@ -4,6 +4,7 @@ import { getActiveLayout, getActiveProgram, useStudioStore } from '../../store/u
 import { AnimationInspector } from '../animation/AnimationInspector';
 import { DirectCaptureControls } from '../obs/DirectCaptureControls';
 import { BROADCAST_FONTS, FONT_WEIGHTS } from '../../lib/fonts';
+import { api } from '../../lib/api';
 
 export const PropertiesPanel: React.FC = () => {
   const [tab, setTab] = useState<'design' | 'animation'>('design');
@@ -470,6 +471,80 @@ export const PropertiesPanel: React.FC = () => {
                   />
                 </div>
               )}
+
+              {/* Picture / GIF Background for Any Element */}
+              <div className="space-y-1.5 pt-1 border-t border-[#1f2b42]">
+                <div className="text-[10px] text-slate-300 font-semibold">
+                  Picture / GIF Background
+                </div>
+                <div className="flex gap-1.5">
+                  <label className="flex-1 text-center py-1.5 rounded bg-blue-600/25 hover:bg-blue-600/40 border border-blue-500/40 text-blue-200 text-[10px] font-semibold cursor-pointer">
+                    Upload Image / GIF
+                    <input
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.webp,.svg,.gif"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const asset = await api.uploadMedia(file, 'Backgrounds', 'element-bg');
+                          if (element.type === 'logo') {
+                            updateElement(element.id, { src: asset.url });
+                          } else {
+                            updateStyle({
+                              backgroundImageUrl: asset.url,
+                              backgroundImageFit: element.style.backgroundImageFit ?? 'cover',
+                              backgroundImageOpacity: element.style.backgroundImageOpacity ?? 0.9,
+                            });
+                          }
+                        } catch {
+                          // ignore
+                        } finally {
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                  </label>
+                  {element.style.backgroundImageUrl && (
+                    <button
+                      onClick={() => updateStyle({ backgroundImageUrl: '' })}
+                      className="px-2 py-1 rounded bg-slate-800 hover:bg-red-600/40 text-slate-300 text-[10px]"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                {element.style.backgroundImageUrl && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <select
+                      value={element.style.backgroundImageFit ?? 'cover'}
+                      onChange={(e) =>
+                        updateStyle({
+                          backgroundImageFit: e.target.value as 'cover' | 'contain' | 'fill',
+                        })
+                      }
+                      className="bg-[#161e2e] border border-[#283652] rounded px-1.5 py-1 text-[10px] text-white"
+                    >
+                      <option value="cover">Cover</option>
+                      <option value="contain">Contain</option>
+                      <option value="fill">Stretch</option>
+                    </select>
+                    <input
+                      type="range"
+                      min={0.1}
+                      max={1}
+                      step={0.05}
+                      value={element.style.backgroundImageOpacity ?? 0.9}
+                      onChange={(e) =>
+                        updateStyle({ backgroundImageOpacity: Number(e.target.value) })
+                      }
+                      className="accent-blue-500"
+                      title="Background Image/GIF Opacity"
+                    />
+                  </div>
+                )}
+              </div>
 
               <div>
                 <label className="block text-[10px] text-slate-400 mb-0.5">Border Color</label>

@@ -774,7 +774,7 @@ export const LowerThirdDesigner: React.FC = () => {
                     {uploadingLogo ? 'Uploading...' : 'Upload My Logo'}
                     <input
                       type="file"
-                      accept=".png,.svg,.webp,.jpg,.jpeg"
+                      accept=".png,.svg,.webp,.jpg,.jpeg,.gif"
                       onChange={handleUploadLogo}
                       className="hidden"
                     />
@@ -797,6 +797,75 @@ export const LowerThirdDesigner: React.FC = () => {
                       </option>
                     ))}
                   </select>
+                </div>
+
+                {/* Lower Third Background Picture / GIF */}
+                <div className="space-y-1.5 pt-2 border-t border-[#1f2b42]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-blue-300">
+                      Background Picture / GIF
+                    </span>
+                    {activeLT.lowerThird.backgroundImageUrl && (
+                      <button
+                        onClick={() =>
+                          updateElement(activeLT.id, {
+                            lowerThird: { ...activeLT.lowerThird!, backgroundImageUrl: '' },
+                          })
+                        }
+                        className="text-[10px] text-red-300 hover:underline"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-semibold text-slate-100 cursor-pointer">
+                      <Upload className="w-3 h-3" />
+                      Upload BG Image / GIF
+                      <input
+                        type="file"
+                        accept=".png,.jpg,.jpeg,.webp,.svg,.gif"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file || !activeLT?.lowerThird) return;
+                          try {
+                            const asset = await api.uploadMedia(file, 'Backgrounds', 'lower-third-bg');
+                            await refreshMedia();
+                            updateElement(activeLT.id, {
+                              lowerThird: {
+                                ...activeLT.lowerThird,
+                                backgroundImageUrl: asset.url,
+                                backgroundImageFit: 'cover',
+                                backgroundImageOpacity: 0.9,
+                              },
+                            });
+                          } finally {
+                            e.target.value = '';
+                          }
+                        }}
+                      />
+                    </label>
+                    {activeLT.lowerThird.backgroundImageUrl && (
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={1}
+                        step={0.05}
+                        value={activeLT.lowerThird.backgroundImageOpacity ?? 0.9}
+                        onChange={(e) =>
+                          updateElement(activeLT.id, {
+                            lowerThird: {
+                              ...activeLT.lowerThird!,
+                              backgroundImageOpacity: Number(e.target.value),
+                            },
+                          })
+                        }
+                        className="flex-1 accent-blue-500"
+                        title="Background Image/GIF Opacity"
+                      />
+                    )}
+                  </div>
                 </div>
 
                 {/* Logo Glow & Shadow Customization */}

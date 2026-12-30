@@ -75,6 +75,9 @@ export interface ElementStyle {
     fillType: 'solid' | 'gradient' | 'transparent';
     gradientEnd?: string;
     gradientAngle?: number;
+    backgroundImageUrl?: string;
+    backgroundImageFit?: 'cover' | 'contain' | 'fill';
+    backgroundImageOpacity?: number;
     opacity: number;
     borderColor: string;
     borderWidth: number;
@@ -117,6 +120,9 @@ export interface LowerThirdData {
     scriptureRef: string;
     accentColor: string;
     backgroundColor: string;
+    backgroundImageUrl?: string;
+    backgroundImageFit?: 'cover' | 'contain' | 'fill';
+    backgroundImageOpacity?: number;
     secondaryColor: string;
     textColor: string;
     subtitleColor: string;
@@ -383,6 +389,9 @@ export interface HymnalCaptionStyle {
     backgroundColor: string;
     backgroundGradientEnd?: string;
     backgroundGradientAngle?: number;
+    backgroundImageUrl?: string;
+    backgroundImageFit?: 'cover' | 'contain' | 'fill';
+    backgroundImageOpacity?: number;
     backgroundOpacity: number;
     backgroundRadius?: number;
     backgroundBorderColor?: string;

@@ -1,0 +1,36 @@
+{
+  "name": "obs-graphics-studio-desktop",
+  "version": "3.2.0",
+  "description": "OBS Graphics Studio — Standalone Windows Desktop Installer",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis portable"
+  },
+  "build": {
+    "appId": "com.maicpol.obsgraphicsstudio",
+    "productName": "OBS Graphics Studio",
+    "directories": {
+      "output": "dist-installer"
+    },
+    "files": [
+      "main.cjs",
+      "../apps/server/dist/**/*",
+      "../apps/server/public/**/*",
+      "../apps/server/node_modules/**/*",
+      "../apps/server/package.json"
+    ],
+    "win": {
+      "target": ["nsis", "portable"]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
+  },
+  "devDependencies": {
+    "electron": "^31.2.0",
+    "electron-builder": "^24.13.3"
+  }
+}

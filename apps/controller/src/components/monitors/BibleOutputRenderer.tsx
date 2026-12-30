@@ -111,8 +111,8 @@ export const BibleOutputRenderer: React.FC = () => {
           contain: 'layout style',
           isolation: 'isolate',
           transform: showBible
-            ? `translate3d(${offsetX}px, 0, 0)`
-            : `translate3d(${offsetX}px, 20px, 0)`,
+            ? `translate3d(${offsetX}px, 50%, 0)`
+            : `translate3d(${offsetX}px, calc(50% + 20px), 0)`,
           transition:
             'opacity 320ms cubic-bezier(0.16, 1, 0.3, 1), transform 420ms cubic-bezier(0.16, 1, 0.3, 1)',
         }}

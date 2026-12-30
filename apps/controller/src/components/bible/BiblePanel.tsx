@@ -546,7 +546,7 @@ export const BiblePanel: React.FC = () => {
                     className={`absolute inset-x-0 flex ${justifyClass} px-14`}
                     style={{
                       bottom: `${liveBottom}px`,
-                      transform: `translate3d(${liveOffsetX}px, 0, 0)`,
+                      transform: `translate3d(${liveOffsetX}px, 50%, 0)`,
                     }}
                   >
                     <div
@@ -749,7 +749,7 @@ export const BiblePanel: React.FC = () => {
           </label>
           <label className="block">
             <div className="flex justify-between text-[10px] text-slate-400">
-              <span>Bottom Y</span><span className="font-mono text-white">{state.style.bottomOffset}px</span>
+              <span>Center Y</span><span className="font-mono text-white">{state.style.bottomOffset}px</span>
             </div>
             <input type="range" min={20} max={850} step={5} value={state.style.bottomOffset} onChange={(e) => sendControl('setStyle', { style: { bottomOffset: Number(e.target.value) } })} className="w-full accent-amber-500" />
           </label>

@@ -1,17 +1,30 @@
 import React, { useEffect, useState } from 'react';
-import type { HymnalState } from '@ogs/shared';
+import {
+  DEFAULT_SETTINGS,
+  type BroadcastSyncMessage,
+  type HymnalState,
+  type OutputState,
+} from '@ogs/shared';
 import { getStudioSocket } from '../../lib/socket';
+import { BroadcastStage } from './BroadcastStage';
 
 /**
  * Dedicated In-Church Fullscreen Projection Route (/church-output).
  * Built for sanctuary projectors, LED walls, and TVs:
  * - Solid dark cinema background (no transparency, easy on eyes in sanctuary).
- * - Automatically displays whichever is live: Bible Verse OR Hymnal Lyrics.
- * - Auto-scales text size based on length so it stays readable from the back pew.
+ * - Displays active Presentation / Slideshow Frames (from the editor).
+ * - Displays live Bible Verse OR Hymnal Lyrics cleanly on top with adaptive sizing.
  */
 export const ChurchOutputRenderer: React.FC = () => {
   const [bible, setBible] = useState<any>(null);
   const [hymnal, setHymnal] = useState<HymnalState | null>(null);
+  const [outputState, setOutputState] = useState<OutputState>({
+    resolution: DEFAULT_SETTINGS.resolution,
+    elements: [],
+    activeStates: {},
+    transition: { type: 'fade', duration: 0.5 },
+    updatedAt: Date.now(),
+  });
 
   useEffect(() => {
     document.documentElement.classList.add('ogs-output-mode');
@@ -20,8 +33,14 @@ export const ChurchOutputRenderer: React.FC = () => {
     const socket = getStudioSocket();
     const onBible = (next: any) => setBible(next);
     const onHymnal = (next: HymnalState) => setHymnal(next);
+    const onBroadcast = (msg: BroadcastSyncMessage) => {
+      if (msg.state) setOutputState(msg.state);
+    };
     socket.on('bible:sync', onBible);
     socket.on('hymnal:sync', onHymnal);
+    socket.on('broadcast:sync', onBroadcast);
+    socket.on('connect', () => socket.emit('output:requestSync'));
+    socket.emit('output:requestSync');
 
     fetch('/api/bible/state')
       .then((r) => (r.ok ? r.json() : null))
@@ -37,20 +56,31 @@ export const ChurchOutputRenderer: React.FC = () => {
       })
       .catch(() => {});
 
+    fetch('/api/output/state')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setOutputState(data as OutputState);
+      })
+      .catch(() => {});
+
     return () => {
       socket.off('bible:sync', onBible);
       socket.off('hymnal:sync', onHymnal);
+      socket.off('broadcast:sync', onBroadcast);
       document.documentElement.classList.remove('ogs-output-mode');
       document.body.classList.remove('ogs-output-mode');
     };
   }, []);
+
+  const presentationElements = outputState.elements.filter(
+    (el) => el.type === 'presentation_frame' || el.type === 'slideshow_frame'
+  );
 
   const showBible = Boolean(bible?.displayEnabled && bible?.activeText?.trim());
   const showHymnal = Boolean(
     !showBible && hymnal?.powerEnabled && hymnal?.displayEnabled && hymnal?.activeText?.trim()
   );
 
-  // Adaptive sanctuary font sizing so long verses and short choruses both fill the screen comfortably
   const calcFontSize = (text: string, isBible: boolean): number => {
     const len = text.length;
     if (isBible) {
@@ -85,9 +115,22 @@ export const ChurchOutputRenderer: React.FC = () => {
         }}
       />
 
+      {/* Presentation / Slideshow Frames (also shown on In-Church Fullscreen output) */}
+      {presentationElements.length > 0 && (
+        <div className="fixed inset-0 z-0 pointer-events-none">
+          <BroadcastStage
+            elements={presentationElements}
+            resolution={outputState.resolution}
+            activeStates={outputState.activeStates}
+            mode="output"
+            transparent
+          />
+        </div>
+      )}
+
       {showBible && (
         <div
-          className="relative z-10 max-w-[1680px] w-full flex flex-col items-center justify-center"
+          className="relative z-20 max-w-[1680px] w-full flex flex-col items-center justify-center"
           style={{
             willChange: 'transform, opacity',
             transition: 'opacity 280ms cubic-bezier(0.16, 1, 0.3, 1)',
@@ -100,7 +143,7 @@ export const ChurchOutputRenderer: React.FC = () => {
               fontFamily:
                 bible.style?.fontFamily ??
                 '"Oswald", "Barlow Condensed", "Segoe UI", system-ui, sans-serif',
-              textShadow: '0 6px 28px rgba(0, 0, 0, 0.7)',
+              textShadow: '0 6px 28px rgba(0, 0, 0, 0.85), 0 2px 10px rgba(0, 0, 0, 0.9)',
             }}
           >
             {bible.style?.showQuotes !== false
@@ -112,7 +155,7 @@ export const ChurchOutputRenderer: React.FC = () => {
               className="mt-10 uppercase tracking-[0.22em] font-bold text-amber-400"
               style={{
                 fontSize: `${Math.max(28, Math.round(calcFontSize(bible.activeText, true) * 0.46))}px`,
-                textShadow: '0 4px 16px rgba(0, 0, 0, 0.65)',
+                textShadow: '0 4px 16px rgba(0, 0, 0, 0.85)',
               }}
             >
               {bible.activeReference}
@@ -122,9 +165,9 @@ export const ChurchOutputRenderer: React.FC = () => {
       )}
 
       {showHymnal && hymnal && (
-        <div className="relative z-10 max-w-[1720px] w-full flex flex-col items-center justify-center">
+        <div className="relative z-20 max-w-[1720px] w-full flex flex-col items-center justify-center">
           {hymnal.selectedTitle && (
-            <div className="mb-8 uppercase tracking-[0.25em] font-bold text-amber-400/90 text-3xl">
+            <div className="mb-8 uppercase tracking-[0.25em] font-bold text-amber-400/90 text-3xl" style={{ textShadow: '0 4px 14px rgba(0,0,0,0.85)' }}>
               {hymnal.selectedTitle}
             </div>
           )}
@@ -133,7 +176,7 @@ export const ChurchOutputRenderer: React.FC = () => {
             style={{
               fontSize: `${calcFontSize(hymnal.activeText, false)}px`,
               fontFamily: hymnal.style?.fontFamily ?? 'Inter, system-ui, sans-serif',
-              textShadow: '0 6px 28px rgba(0, 0, 0, 0.75)',
+              textShadow: '0 6px 28px rgba(0, 0, 0, 0.85), 0 2px 10px rgba(0, 0, 0, 0.9)',
             }}
           >
             {hymnal.activeText}
@@ -141,7 +184,7 @@ export const ChurchOutputRenderer: React.FC = () => {
         </div>
       )}
 
-      {!showBible && !showHymnal && (
+      {!showBible && !showHymnal && presentationElements.length === 0 && (
         <div className="relative z-10 text-slate-500/30 uppercase tracking-[0.35em] text-2xl font-semibold">
           &nbsp;
         </div>

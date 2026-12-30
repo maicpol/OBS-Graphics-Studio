@@ -78,16 +78,12 @@ export const ChurchOutputRenderer: React.FC = () => {
     .filter((el) => el.type === 'presentation_frame' || el.type === 'slideshow_frame')
     .map((el) => ({
       ...el,
-      transform: {
-        ...el.transform,
-        x: 0,
-        y: 0,
-        width: resW,
-        height: resH,
-        rotation: 0,
-        scaleX: 1,
-        scaleY: 1,
-      },
+      x: 0,
+      y: 0,
+      width: resW,
+      height: resH,
+      rotation: 0,
+      opacity: 1,
       style: {
         ...el.style,
         borderRadius: 0,

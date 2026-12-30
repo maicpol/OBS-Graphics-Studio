@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+﻿import fs from 'node:fs';
 import path from 'node:path';
 const METADATA_WORDS = new Set(['chorus', 'refrain', 'tagalog', 'version']);
 const DEFAULT_STYLE = {
@@ -37,12 +37,29 @@ export function parseHymnFilename(filename) {
     }
     return { filename, title: base };
 }
+const REPEAT_MARKER_RE = /(?:^|\s)[\(\[]?\s*(?:(\d+)\s*[xX×]|[xX×]\s*(\d+))\s*[\)\]]?\s*$/;
 export function parseHymnLines(raw, filterMetadataLines = true) {
     const lines = [];
     for (const rawLine of raw.split(/\r?\n/)) {
-        const line = rawLine.trim();
+        let line = rawLine.trim();
         if (!line || line.startsWith('#'))
             continue;
+        let repeatCount = 1;
+        const match = line.match(REPEAT_MARKER_RE);
+        if (match) {
+            const parsed = Number(match[1] ?? match[2] ?? 1);
+            repeatCount = Number.isFinite(parsed) && parsed > 0 ? Math.min(10, parsed) : 1;
+            line = line.replace(REPEAT_MARKER_RE, '').trim();
+            if (!line) {
+                const prev = lines[lines.length - 1];
+                if (prev) {
+                    for (let i = 1; i < repeatCount; i++) {
+                        lines.push(prev);
+                    }
+                }
+                continue;
+            }
+        }
         if (filterMetadataLines) {
             if (/\d/.test(line))
                 continue;
@@ -51,7 +68,9 @@ export function parseHymnLines(raw, filterMetadataLines = true) {
             if (METADATA_WORDS.has(line.toLowerCase()))
                 continue;
         }
-        lines.push(line);
+        for (let i = 0; i < repeatCount; i++) {
+            lines.push(line);
+        }
     }
     return lines;
 }

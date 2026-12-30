@@ -422,6 +422,33 @@ export const HymnalPanel: React.FC = () => {
               />
               Filter verse numbers / chorus headers
             </label>
+
+            <div className="pt-1 space-y-1">
+              <div className="text-[10px] text-slate-400">Repeat Marker Scope (2x / 3x)</div>
+              <div className="grid grid-cols-3 gap-1">
+                {([
+                  { value: 'stanza', label: 'Whole Stanza' },
+                  { value: 'last2', label: 'Last 2 Lines' },
+                  { value: 'line', label: 'Single Line' },
+                ] as const).map((opt) => {
+                  const active = (state.repeatScope ?? 'stanza') === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => sendControl('setConfig', { repeatScope: opt.value })}
+                      className={`py-1 px-1 rounded text-[10px] font-semibold border transition-colors ${
+                        active
+                          ? 'bg-blue-600 border-blue-400 text-white'
+                          : 'bg-[#161e2e] border-[#283652] text-slate-300 hover:bg-[#1e293d]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           <div className="space-y-2.5 pt-3 border-t border-[#1f2b42]">

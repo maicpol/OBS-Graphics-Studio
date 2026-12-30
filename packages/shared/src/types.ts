@@ -574,6 +574,8 @@ export interface HymnalCaptionStyle {
   fontFamily: string;
 }
 
+export type HymnalRepeatScope = 'stanza' | 'last2' | 'line';
+
 export interface HymnalState {
   folderPath: string;
   rootPath: string;
@@ -586,6 +588,7 @@ export interface HymnalState {
   displayEnabled: boolean;
   activeText: string;
   filterMetadataLines: boolean;
+  repeatScope?: HymnalRepeatScope;
   syncLegacyCaptionFile: boolean;
   style: HymnalCaptionStyle;
   updatedAt: number;

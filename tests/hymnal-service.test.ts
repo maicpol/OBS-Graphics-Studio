@@ -72,4 +72,73 @@ describe('OBS_Hymnal Integration', () => {
       fs.rmSync(rootDir, { recursive: true, force: true });
     }
   });
+
+  it('supports repeatScope: stanza, last2, and line', () => {
+    const raw = [
+      'Line A',
+      'Line B',
+      'Line C',
+      'Line D (2X)',
+    ].join('\n');
+
+    expect(parseHymnLines(raw, true, 'stanza')).toEqual([
+      'Line A', 'Line B', 'Line C', 'Line D',
+      'Line A', 'Line B', 'Line C', 'Line D',
+    ]);
+    expect(parseHymnLines(raw, true, 'last2')).toEqual([
+      'Line A', 'Line B', 'Line C', 'Line D',
+      'Line C', 'Line D',
+    ]);
+    expect(parseHymnLines(raw, true, 'line')).toEqual([
+      'Line A', 'Line B', 'Line C', 'Line D', 'Line D',
+    ]);
+  });
+
+  it('repeats entire chorus when header has repeat marker regardless of repeatScope', () => {
+    const raw = [
+      'Chorus (2x)',
+      'First line',
+      'Second line',
+      'Third line',
+    ].join('\n');
+
+    expect(parseHymnLines(raw, true, 'line')).toEqual([
+      'First line', 'Second line', 'Third line',
+      'First line', 'Second line', 'Third line',
+    ]);
+  });
+
+  it('re-parses selected hymn live when setConfig changes repeatScope', () => {
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogs-hymnal-scope-'));
+    const hymnsDir = path.join(rootDir, 'test');
+    fs.mkdirSync(hymnsDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(hymnsDir, '155 Test.txt'),
+      'Line 1\nLine 2\nLine 3\nLine 4 (2X)\n',
+      'utf-8'
+    );
+
+    try {
+      const svc = new HymnalService(() => {}, {
+        rootPath: rootDir,
+        folderPath: hymnsDir,
+        linesToDisplay: 2,
+        powerEnabled: true,
+      });
+
+      svc.control('selectHymn', { filename: '155 Test.txt' });
+      expect(svc.getState().repeatScope).toBe('stanza');
+      expect(svc.getState().lines.length).toBe(8);
+
+      svc.control('setConfig', { repeatScope: 'last2' });
+      expect(svc.getState().repeatScope).toBe('last2');
+      expect(svc.getState().lines.length).toBe(6);
+
+      svc.control('setConfig', { repeatScope: 'line' });
+      expect(svc.getState().repeatScope).toBe('line');
+      expect(svc.getState().lines.length).toBe(5);
+    } finally {
+      fs.rmSync(rootDir, { recursive: true, force: true });
+    }
+  });
 });

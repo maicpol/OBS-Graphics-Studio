@@ -38,6 +38,7 @@ const hymnalService = new HymnalService((hymnalState) => {
     rootPath: hymnalState.rootPath,
     linesToDisplay: hymnalState.linesToDisplay,
     filterMetadataLines: hymnalState.filterMetadataLines,
+    repeatScope: hymnalState.repeatScope ?? 'stanza',
     syncLegacyCaptionFile: hymnalState.syncLegacyCaptionFile,
     style: hymnalState.style,
   });

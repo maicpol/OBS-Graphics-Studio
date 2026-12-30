@@ -1,6 +1,6 @@
 ﻿import fs from 'node:fs';
 import path from 'node:path';
-import type { HymnalCaptionStyle, HymnalState, HymnFileInfo } from '@ogs/shared';
+import type { HymnalCaptionStyle, HymnalRepeatScope, HymnalState, HymnFileInfo } from '@ogs/shared';
 
 const METADATA_WORDS = new Set(['chorus', 'refrain', 'tagalog', 'version']);
 
@@ -47,45 +47,73 @@ const SLIDE_OR_VERSE_NUM_RE = /^\s*(?:\(\d+\)|\d+[.)]?|\d+\s*\/\s*\d+)\s*$/;
 const SECTION_HEADER_RE = /^\s*[-–—\[(]*\s*(?:verse|stanza|chorus|refrain|bridge|tagalog|version|pre-chorus|outro|intro|ending|coda)(?:\s+\d+)?\s*[-–—\])]*\s*$/i;
 const DIVIDER_RE = /^\s*[-–—_=]{2,}\s*$/;
 
-export function parseHymnLines(raw: string, filterMetadataLines = true): string[] {
-    const result: string[] = [];
-    let currentStanza: string[] = [];
-    let stanzaRepeat = 1;
-    const flushStanza = () => {
-        if (currentStanza.length > 0) {
-            const count = Math.max(1, Math.min(10, stanzaRepeat));
-            for (let i = 0; i < count; i++) {
-                for (const l of currentStanza) result.push(l);
-            }
-            currentStanza = [];
-            stanzaRepeat = 1;
-        }
-    };
-    for (const rawLine of raw.split(/\r?\n/)) {
-        let line = rawLine.trim();
-        if (!line) { flushStanza(); continue; }
-        if (line.startsWith('#')) continue;
-        const match = line.match(REPEAT_MARKER_RE);
-        if (match) {
-            const parsed = Number(match[1] ?? match[2] ?? 1);
-            if (Number.isFinite(parsed) && parsed > 0) {
-                stanzaRepeat = Math.max(stanzaRepeat, Math.min(10, parsed));
-            }
-            line = line.replace(REPEAT_MARKER_RE, '').trim();
-            if (!line) { flushStanza(); continue; }
-        }
-        if (filterMetadataLines) {
-            if (DIVIDER_RE.test(line)) { flushStanza(); continue; }
-            if (SLIDE_OR_VERSE_NUM_RE.test(line)) { flushStanza(); continue; }
-            if (SECTION_HEADER_RE.test(line) || METADATA_WORDS.has(line.toLowerCase())) {
-                if (currentStanza.length > 0) { flushStanza(); }
-                continue;
-            }
-        }
-        currentStanza.push(line);
+export function parseHymnLines(
+  raw: string,
+  filterMetadataLines = true,
+  repeatScope: HymnalRepeatScope = 'stanza'
+): string[] {
+  const result: string[] = [];
+  let currentStanza: string[] = [];
+  let stanzaRepeat = 1;
+  let headerRepeat = 1;
+  const flushStanza = () => {
+    if (currentStanza.length > 0) {
+      const count = Math.max(1, Math.min(10, Math.max(stanzaRepeat, headerRepeat)));
+      for (let i = 0; i < count; i++) {
+        for (const l of currentStanza) result.push(l);
+      }
+      currentStanza = [];
+      stanzaRepeat = 1;
+      headerRepeat = 1;
     }
-    flushStanza();
-    return result;
+  };
+  for (const rawLine of raw.split(/\r?\n/)) {
+    let line = rawLine.trim();
+    if (!line) { flushStanza(); continue; }
+    if (line.startsWith('#')) continue;
+    let lineRepeat = 1;
+    let hasRepeat = false;
+    const match = line.match(REPEAT_MARKER_RE);
+    if (match) {
+      const parsed = Number(match[1] ?? match[2] ?? 1);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        lineRepeat = Math.max(1, Math.min(10, parsed));
+        hasRepeat = true;
+      }
+      line = line.replace(REPEAT_MARKER_RE, '').trim();
+      if (!line) {
+        if (hasRepeat) stanzaRepeat = Math.max(stanzaRepeat, lineRepeat);
+        flushStanza();
+        continue;
+      }
+    }
+    if (filterMetadataLines) {
+      if (DIVIDER_RE.test(line)) { flushStanza(); continue; }
+      if (SLIDE_OR_VERSE_NUM_RE.test(line)) { flushStanza(); continue; }
+      if (SECTION_HEADER_RE.test(line) || METADATA_WORDS.has(line.toLowerCase())) {
+        if (currentStanza.length > 0) { flushStanza(); }
+        if (hasRepeat) headerRepeat = Math.max(headerRepeat, lineRepeat);
+        continue;
+      }
+    }
+    currentStanza.push(line);
+    if (hasRepeat && lineRepeat > 1) {
+      if (repeatScope === 'line') {
+        for (let i = 1; i < lineRepeat; i++) {
+          currentStanza.push(line);
+        }
+      } else if (repeatScope === 'last2') {
+        const tail = currentStanza.slice(-Math.min(2, currentStanza.length));
+        for (let i = 1; i < lineRepeat; i++) {
+          for (const t of tail) currentStanza.push(t);
+        }
+      } else {
+        stanzaRepeat = Math.max(stanzaRepeat, lineRepeat);
+      }
+    }
+  }
+  flushStanza();
+  return result;
 }
 
 export class HymnalService {
@@ -109,6 +137,7 @@ export class HymnalService {
       displayEnabled: initial?.displayEnabled ?? false,
       activeText: '',
       filterMetadataLines: initial?.filterMetadataLines ?? true,
+      repeatScope: initial?.repeatScope ?? 'stanza',
       syncLegacyCaptionFile: initial?.syncLegacyCaptionFile ?? false,
       style: { ...DEFAULT_STYLE, ...initial?.style },
       updatedAt: Date.now(),
@@ -192,7 +221,7 @@ export class HymnalService {
       ...this.state,
       selectedFile: safeName,
       selectedTitle: info.number ? `#${info.number} ${info.title}` : info.title,
-      lines: parseHymnLines(raw, this.state.filterMetadataLines),
+      lines: parseHymnLines(raw, this.state.filterMetadataLines, this.state.repeatScope ?? 'stanza'),
       currentLine: 0,
       updatedAt: Date.now(),
     };
@@ -307,6 +336,13 @@ export class HymnalService {
         }
         if (typeof payload.filterMetadataLines === 'boolean') {
           this.state.filterMetadataLines = payload.filterMetadataLines;
+        }
+        if (
+          payload.repeatScope === 'stanza' ||
+          payload.repeatScope === 'last2' ||
+          payload.repeatScope === 'line'
+        ) {
+          this.state.repeatScope = payload.repeatScope;
         }
         if (typeof payload.syncLegacyCaptionFile === 'boolean') {
           this.state.syncLegacyCaptionFile = payload.syncLegacyCaptionFile;

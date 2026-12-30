@@ -72,9 +72,28 @@ export const ChurchOutputRenderer: React.FC = () => {
     };
   }, []);
 
-  const presentationElements = outputState.elements.filter(
-    (el) => el.type === 'presentation_frame' || el.type === 'slideshow_frame'
-  );
+  const resW = outputState.resolution?.width ?? 1920;
+  const resH = outputState.resolution?.height ?? 1080;
+  const presentationElements = outputState.elements
+    .filter((el) => el.type === 'presentation_frame' || el.type === 'slideshow_frame')
+    .map((el) => ({
+      ...el,
+      transform: {
+        ...el.transform,
+        x: 0,
+        y: 0,
+        width: resW,
+        height: resH,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+      },
+      style: {
+        ...el.style,
+        borderRadius: 0,
+        borderWidth: 0,
+      },
+    }));
 
   const showBible = Boolean(bible?.displayEnabled && bible?.activeText?.trim());
   const showHymnal = Boolean(

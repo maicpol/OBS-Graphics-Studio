@@ -293,7 +293,11 @@ export const BiblePanel: React.FC = () => {
                 <button
                   key={v.id}
                   type="button"
-                  onClick={() => sendControl('setVersion', { version: v.id })}
+                  onClick={() => {
+                    const activeRef = state.verses[state.currentVerseIndex]?.reference || state.reference || refInput || 'John 3:16';
+                    sendControl('setVersion', { version: v.id });
+                    handleLookup(activeRef, v.id);
+                  }}
                   className={`py-1.5 px-2 rounded border text-left transition-colors ${
                     selected
                       ? 'bg-amber-600/90 border-amber-400 text-white'

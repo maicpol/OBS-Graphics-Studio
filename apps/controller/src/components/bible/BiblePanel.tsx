@@ -128,6 +128,7 @@ export const BiblePanel: React.FC = () => {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [highlightIdx, setHighlightIdx] = useState(0);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedChurchUrl, setCopiedChurchUrl] = useState(false);
   const previewBoxRef = React.useRef<HTMLDivElement | null>(null);
   const [dragInfo, setDragInfo] = useState<{
     mode: 'move' | 'resize-w';
@@ -771,9 +772,10 @@ export const BiblePanel: React.FC = () => {
       {/* Column 3: Dedicated OBS Output & Full Customization */}
       <div className="lg:col-span-3 bg-[#101622] border border-[#1f2b42] rounded-xl p-3 space-y-2.5 overflow-y-auto">
         <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
-          Separate OBS Output URL
+          2 OBS Outputs (Stream &amp; Church)
         </div>
         <div className="bg-[#0d1320] border border-[#283652] rounded-lg p-2 space-y-1.5">
+          <div className="text-[9px] font-semibold text-slate-400 uppercase">1. Livestream (Customized Overlay)</div>
           <div className="flex items-center gap-1.5">
             <input
               readOnly
@@ -788,12 +790,32 @@ export const BiblePanel: React.FC = () => {
                 setTimeout(() => setCopiedUrl(false), 1800);
               }}
               className="p-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white"
-              title="Copy /bible-output URL for OBS Browser Source"
+              title="Copy Livestream /bible-output URL for OBS"
             >
               {copiedUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             </button>
           </div>
-          <label className="flex items-center gap-2 cursor-pointer text-[10px] text-slate-300">
+          <div className="text-[9px] font-semibold text-slate-400 uppercase pt-1">2. In-Church Fullscreen Projector</div>
+          <div className="flex items-center gap-1.5">
+            <input
+              readOnly
+              value={`${window.location.origin}/church-output`}
+              className="flex-1 bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-[10px] font-mono text-emerald-300"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(`${window.location.origin}/church-output`);
+                setCopiedChurchUrl(true);
+                setTimeout(() => setCopiedChurchUrl(false), 1800);
+              }}
+              className="p-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white"
+              title="Copy Church Fullscreen /church-output URL"
+            >
+              {copiedChurchUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+          <label className="flex items-center gap-2 cursor-pointer text-[10px] text-slate-300 pt-0.5">
             <input
               type="checkbox"
               checked={Boolean(state.style.separateOutputOnly)}

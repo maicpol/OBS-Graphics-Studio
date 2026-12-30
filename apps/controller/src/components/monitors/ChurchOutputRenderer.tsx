@@ -1,0 +1,151 @@
+import React, { useEffect, useState } from 'react';
+import type { HymnalState } from '@ogs/shared';
+import { getStudioSocket } from '../../lib/socket';
+
+/**
+ * Dedicated In-Church Fullscreen Projection Route (/church-output).
+ * Built for sanctuary projectors, LED walls, and TVs:
+ * - Solid dark cinema background (no transparency, easy on eyes in sanctuary).
+ * - Automatically displays whichever is live: Bible Verse OR Hymnal Lyrics.
+ * - Auto-scales text size based on length so it stays readable from the back pew.
+ */
+export const ChurchOutputRenderer: React.FC = () => {
+  const [bible, setBible] = useState<any>(null);
+  const [hymnal, setHymnal] = useState<HymnalState | null>(null);
+
+  useEffect(() => {
+    document.documentElement.classList.add('ogs-output-mode');
+    document.body.classList.add('ogs-output-mode');
+
+    const socket = getStudioSocket();
+    const onBible = (next: any) => setBible(next);
+    const onHymnal = (next: HymnalState) => setHymnal(next);
+    socket.on('bible:sync', onBible);
+    socket.on('hymnal:sync', onHymnal);
+
+    fetch('/api/bible/state')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setBible(data);
+      })
+      .catch(() => {});
+
+    fetch('/api/hymnal/state')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setHymnal(data as HymnalState);
+      })
+      .catch(() => {});
+
+    return () => {
+      socket.off('bible:sync', onBible);
+      socket.off('hymnal:sync', onHymnal);
+      document.documentElement.classList.remove('ogs-output-mode');
+      document.body.classList.remove('ogs-output-mode');
+    };
+  }, []);
+
+  const showBible = Boolean(bible?.displayEnabled && bible?.activeText?.trim());
+  const showHymnal = Boolean(
+    !showBible && hymnal?.powerEnabled && hymnal?.displayEnabled && hymnal?.activeText?.trim()
+  );
+
+  // Adaptive sanctuary font sizing so long verses and short choruses both fill the screen comfortably
+  const calcFontSize = (text: string, isBible: boolean): number => {
+    const len = text.length;
+    if (isBible) {
+      if (len < 70) return 92;
+      if (len < 130) return 76;
+      if (len < 220) return 62;
+      if (len < 340) return 50;
+      if (len < 520) return 42;
+      return 34;
+    }
+    if (len < 60) return 98;
+    if (len < 120) return 82;
+    if (len < 200) return 68;
+    return 54;
+  };
+
+  return (
+    <div
+      className="fixed inset-0 w-screen h-screen overflow-hidden select-none flex flex-col items-center justify-center px-20 py-16 text-center"
+      style={{
+        background:
+          'radial-gradient(circle at 50% 42%, #131d33 0%, #090e1a 60%, #04060c 100%)',
+      }}
+    >
+      {/* Subtle ambient sanctuary glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 65% 45% at 50% 50%, rgba(250, 204, 21, 0.06) 0%, transparent 70%)',
+        }}
+      />
+
+      {showBible && (
+        <div
+          className="relative z-10 max-w-[1680px] w-full flex flex-col items-center justify-center"
+          style={{
+            willChange: 'transform, opacity',
+            transition: 'opacity 280ms cubic-bezier(0.16, 1, 0.3, 1)',
+          }}
+        >
+          <div
+            className="font-bold text-white whitespace-pre-line leading-tight tracking-tight"
+            style={{
+              fontSize: `${calcFontSize(bible.activeText, true)}px`,
+              fontFamily:
+                bible.style?.fontFamily ??
+                '"Oswald", "Barlow Condensed", "Segoe UI", system-ui, sans-serif',
+              textShadow: '0 6px 28px rgba(0, 0, 0, 0.7)',
+            }}
+          >
+            {bible.style?.showQuotes !== false
+              ? `\u201C${String(bible.activeText).trim()}\u201D`
+              : bible.activeText}
+          </div>
+          {bible.activeReference && (
+            <div
+              className="mt-10 uppercase tracking-[0.22em] font-bold text-amber-400"
+              style={{
+                fontSize: `${Math.max(28, Math.round(calcFontSize(bible.activeText, true) * 0.46))}px`,
+                textShadow: '0 4px 16px rgba(0, 0, 0, 0.65)',
+              }}
+            >
+              {bible.activeReference}
+            </div>
+          )}
+        </div>
+      )}
+
+      {showHymnal && hymnal && (
+        <div className="relative z-10 max-w-[1720px] w-full flex flex-col items-center justify-center">
+          {hymnal.selectedTitle && (
+            <div className="mb-8 uppercase tracking-[0.25em] font-bold text-amber-400/90 text-3xl">
+              {hymnal.selectedTitle}
+            </div>
+          )}
+          <div
+            className="font-bold text-white whitespace-pre-line leading-snug"
+            style={{
+              fontSize: `${calcFontSize(hymnal.activeText, false)}px`,
+              fontFamily: hymnal.style?.fontFamily ?? 'Inter, system-ui, sans-serif',
+              textShadow: '0 6px 28px rgba(0, 0, 0, 0.75)',
+            }}
+          >
+            {hymnal.activeText}
+          </div>
+        </div>
+      )}
+
+      {!showBible && !showHymnal && (
+        <div className="relative z-10 text-slate-500/30 uppercase tracking-[0.35em] text-2xl font-semibold">
+          &nbsp;
+        </div>
+      )}
+    </div>
+  );
+};

@@ -273,7 +273,19 @@ export const HymnalPanel: React.FC = () => {
                     {state.selectedTitle}
                   </div>
                 )}
-                <div className="text-base font-bold text-white whitespace-pre-line leading-snug">
+                <div
+                  className="text-lg font-extrabold whitespace-pre-line leading-snug"
+                  style={{
+                    color: state.style.textColor || '#ffffff',
+                    fontFamily: state.style.fontFamily,
+                    WebkitTextStroke:
+                      (state.style.outlineWidth ?? 3) > 0
+                        ? `${Math.max(1, state.style.outlineWidth ?? 3)}px ${state.style.outlineColor ?? '#000000'}`
+                        : undefined,
+                    paintOrder: 'stroke fill',
+                    textShadow: '0 2px 6px rgba(0,0,0,0.85)',
+                  }}
+                >
                   {state.activeText}
                 </div>
               </>
@@ -498,6 +510,55 @@ export const HymnalPanel: React.FC = () => {
                 }
                 className="w-full accent-blue-500"
               />
+            </div>
+            <label className="flex items-center gap-2 cursor-pointer text-slate-300">
+              <input
+                type="checkbox"
+                checked={Boolean(state.style.showBackground)}
+                onChange={(e) =>
+                  sendControl('setStyle', {
+                    style: {
+                      showBackground: e.target.checked,
+                      backgroundOpacity: e.target.checked
+                        ? state.style.backgroundOpacity || 0.86
+                        : 0,
+                    },
+                  })
+                }
+                className="accent-blue-500"
+              />
+              Show background box
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[10px] text-slate-400 mb-0.5">
+                  Outline ({state.style.outlineWidth ?? 3}px)
+                </label>
+                <input
+                  type="range"
+                  min={0}
+                  max={8}
+                  step={0.5}
+                  value={state.style.outlineWidth ?? 3}
+                  onChange={(e) =>
+                    sendControl('setStyle', {
+                      style: { outlineWidth: Number(e.target.value) },
+                    })
+                  }
+                  className="w-full accent-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] text-slate-400 mb-0.5">Outline Color</label>
+                <input
+                  type="color"
+                  value={state.style.outlineColor ?? '#000000'}
+                  onChange={(e) =>
+                    sendControl('setStyle', { style: { outlineColor: e.target.value } })
+                  }
+                  className="w-full h-7 rounded cursor-pointer bg-transparent"
+                />
+              </div>
             </div>
             <div>
               <label className="block text-[10px] text-slate-400 mb-0.5">

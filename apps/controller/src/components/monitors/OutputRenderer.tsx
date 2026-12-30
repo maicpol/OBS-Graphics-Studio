@@ -86,55 +86,86 @@ export const OutputRenderer: React.FC = () => {
       />
 
       {/* Live Hymnal / Lyrics Broadcast Overlay */}
-      {hymnal && (
-        <div
-          className="fixed inset-x-0 flex justify-center px-12 transition-all duration-300 ease-out"
-          style={{
-            bottom: `${hymnal.style.bottomOffset}px`,
-            opacity: showHymnal ? 1 : 0,
-            transform: showHymnal ? 'translateY(0)' : 'translateY(24px)',
-          }}
-        >
+      {hymnal && (() => {
+        const hasBg = Boolean(hymnal.style.showBackground) && hymnal.style.backgroundOpacity > 0;
+        const outlineW = hymnal.style.outlineWidth ?? 3;
+        const outlineCol = hymnal.style.outlineColor ?? '#000000';
+        const outlineShadow =
+          outlineW > 0
+            ? [
+                `-${outlineW}px -${outlineW}px 0 ${outlineCol}`,
+                `${outlineW}px -${outlineW}px 0 ${outlineCol}`,
+                `-${outlineW}px ${outlineW}px 0 ${outlineCol}`,
+                `${outlineW}px ${outlineW}px 0 ${outlineCol}`,
+                `0 -${outlineW}px 0 ${outlineCol}`,
+                `0 ${outlineW}px 0 ${outlineCol}`,
+                `-${outlineW}px 0 0 ${outlineCol}`,
+                `${outlineW}px 0 0 ${outlineCol}`,
+                '0 3px 10px rgba(0,0,0,0.85)',
+              ].join(', ')
+            : '0 3px 12px rgba(0,0,0,0.75)';
+
+        return (
           <div
-            className="max-w-[88vw] px-10 py-5 rounded-2xl text-center shadow-2xl border border-white/10"
+            className="fixed inset-x-0 flex justify-center px-12 transition-all duration-300 ease-out"
             style={{
-              backgroundColor: hexToRgba(
-                hymnal.style.backgroundColor,
-                hymnal.style.backgroundOpacity
-              ),
-              borderBottom: `4px solid ${hymnal.style.accentColor}`,
+              bottom: `${hymnal.style.bottomOffset}px`,
+              opacity: showHymnal ? 1 : 0,
+              transform: showHymnal ? 'translateY(0)' : 'translateY(24px)',
             }}
           >
-            {hymnal.style.showTitle && hymnal.selectedTitle && (
+            <div
+              className={`max-w-[90vw] text-center ${
+                hasBg ? 'px-10 py-5 rounded-2xl shadow-2xl border border-white/10' : 'px-4 py-1'
+              }`}
+              style={
+                hasBg
+                  ? {
+                      backgroundColor: hexToRgba(
+                        hymnal.style.backgroundColor,
+                        hymnal.style.backgroundOpacity
+                      ),
+                      borderBottom: `4px solid ${hymnal.style.accentColor}`,
+                    }
+                  : {
+                      backgroundColor: 'transparent',
+                    }
+              }
+            >
+              {hymnal.style.showTitle && hymnal.selectedTitle && (
+                <div
+                  className="uppercase tracking-[0.2em] font-bold mb-1.5"
+                  style={{
+                    fontSize: `${Math.max(14, Math.round(hymnal.style.fontSize * 0.36))}px`,
+                    color: hymnal.style.accentColor,
+                    textShadow: outlineShadow,
+                  }}
+                >
+                  {hymnal.selectedTitle}
+                </div>
+              )}
               <div
-                className="uppercase tracking-[0.2em] font-bold mb-1.5"
+                className="font-bold whitespace-pre-line leading-snug"
                 style={{
-                  fontSize: `${Math.max(14, Math.round(hymnal.style.fontSize * 0.36))}px`,
-                  color: hymnal.style.accentColor,
+                  fontSize: `${hymnal.style.fontSize}px`,
+                  fontWeight: hymnal.style.fontWeight ?? 800,
+                  fontStyle: hymnal.style.fontStyle ?? 'normal',
+                  textTransform: hymnal.style.textTransform ?? 'none',
+                  letterSpacing: `${hymnal.style.letterSpacing ?? 0}px`,
+                  lineHeight: hymnal.style.lineHeight ?? 1.25,
+                  color: hymnal.style.textColor || '#ffffff',
+                  fontFamily: hymnal.style.fontFamily,
+                  WebkitTextStroke: outlineW > 0 ? `${outlineW * 2}px ${outlineCol}` : undefined,
+                  paintOrder: 'stroke fill',
+                  textShadow: outlineShadow,
                 }}
               >
-                {hymnal.selectedTitle}
+                {hymnal.activeText}
               </div>
-            )}
-            <div
-              className="font-bold whitespace-pre-line leading-snug"
-              style={{
-                fontSize: `${hymnal.style.fontSize}px`,
-                fontWeight: hymnal.style.fontWeight ?? 700,
-                fontStyle: hymnal.style.fontStyle ?? 'normal',
-                textTransform: hymnal.style.textTransform ?? 'none',
-                letterSpacing: `${hymnal.style.letterSpacing ?? 0}px`,
-                lineHeight: hymnal.style.lineHeight ?? 1.25,
-                color: hymnal.style.textColor,
-                fontFamily: hymnal.style.fontFamily,
-                textShadow: '0 3px 12px rgba(0,0,0,0.75)',
-              }}
-            >
-              {hymnal.activeText}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

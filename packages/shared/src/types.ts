@@ -541,6 +541,9 @@ export interface HymnalCaptionStyle {
   lineHeight?: number;
   textColor: string;
   accentColor: string;
+  outlineColor?: string;
+  outlineWidth?: number;
+  showBackground?: boolean;
   backgroundColor: string;
   backgroundOpacity: number;
   bottomOffset: number;

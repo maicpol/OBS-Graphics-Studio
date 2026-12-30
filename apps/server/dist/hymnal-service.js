@@ -2,13 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 const METADATA_WORDS = new Set(['chorus', 'refrain', 'tagalog', 'version']);
 const DEFAULT_STYLE = {
-    fontSize: 44,
+    fontSize: 48,
+    fontWeight: 800,
     textColor: '#ffffff',
+    outlineColor: '#000000',
+    outlineWidth: 3,
+    showBackground: false,
     accentColor: '#f59e0b',
     backgroundColor: '#0f172a',
-    backgroundOpacity: 0.86,
+    backgroundOpacity: 0,
     bottomOffset: 64,
-    showTitle: true,
+    showTitle: false,
     fontFamily: 'Inter, system-ui, sans-serif',
 };
 export function parseHymnFilename(filename) {

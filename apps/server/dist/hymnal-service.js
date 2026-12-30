@@ -39,41 +39,43 @@ export function parseHymnFilename(filename) {
 }
 const REPEAT_MARKER_RE = /(?:^|\s)[\(\[]?\s*(?:(\d+)\s*[xX×]|[xX×]\s*(\d+))\s*[\)\]]?\s*$/;
 export function parseHymnLines(raw, filterMetadataLines = true) {
-    const lines = [];
+    const result = [];
+    let currentStanza = [];
+    let stanzaRepeat = 1;
+    const flushStanza = () => {
+        if (currentStanza.length > 0) {
+            const count = Math.max(1, Math.min(10, stanzaRepeat));
+            for (let i = 0; i < count; i++) {
+                for (const l of currentStanza) result.push(l);
+            }
+            currentStanza = [];
+            stanzaRepeat = 1;
+        }
+    };
     for (const rawLine of raw.split(/\r?\n/)) {
         let line = rawLine.trim();
-        if (!line || line.startsWith('#'))
-            continue;
-        let repeatCount = 1;
+        if (!line) { flushStanza(); continue; }
+        if (line.startsWith('#')) continue;
         const match = line.match(REPEAT_MARKER_RE);
         if (match) {
             const parsed = Number(match[1] ?? match[2] ?? 1);
-            repeatCount = Number.isFinite(parsed) && parsed > 0 ? Math.min(10, parsed) : 1;
-            line = line.replace(REPEAT_MARKER_RE, '').trim();
-            if (!line) {
-                const prev = lines[lines.length - 1];
-                if (prev) {
-                    for (let i = 1; i < repeatCount; i++) {
-                        lines.push(prev);
-                    }
-                }
-                continue;
+            if (Number.isFinite(parsed) && parsed > 0) {
+                stanzaRepeat = Math.max(stanzaRepeat, Math.min(10, parsed));
             }
+            line = line.replace(REPEAT_MARKER_RE, '').trim();
+            if (!line) { flushStanza(); continue; }
         }
         if (filterMetadataLines) {
-            if (/\d/.test(line))
-                continue;
-            if (line.includes('-'))
-                continue;
-            if (METADATA_WORDS.has(line.toLowerCase()))
-                continue;
+            if (METADATA_WORDS.has(line.toLowerCase())) { flushStanza(); continue; }
+            if (/^[-–—]+.*[-–—]*$/.test(line) || line.includes('-')) { flushStanza(); continue; }
+            if (/\d/.test(line)) { flushStanza(); continue; }
         }
-        for (let i = 0; i < repeatCount; i++) {
-            lines.push(line);
-        }
+        currentStanza.push(line);
     }
-    return lines;
+    flushStanza();
+    return result;
 }
+
 export class HymnalService {
     state;
     onChange;

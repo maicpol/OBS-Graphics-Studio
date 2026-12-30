@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+﻿import fs from 'node:fs';
 import path from 'node:path';
 import type { HymnalCaptionStyle, HymnalState, HymnFileInfo } from '@ogs/shared';
 
@@ -42,19 +42,43 @@ export function parseHymnFilename(filename: string): HymnFileInfo {
   return { filename, title: base };
 }
 
+const REPEAT_MARKER_RE = /(?:^|\s)[\(\[]?\s*(?:(\d+)\s*[xX×]|[xX×]\s*(\d+))\s*[\)\]]?\s*$/;
 export function parseHymnLines(raw: string, filterMetadataLines = true): string[] {
-  const lines: string[] = [];
-  for (const rawLine of raw.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    if (filterMetadataLines) {
-      if (/\d/.test(line)) continue;
-      if (line.includes('-')) continue;
-      if (METADATA_WORDS.has(line.toLowerCase())) continue;
+    const result: string[] = [];
+    let currentStanza: string[] = [];
+    let stanzaRepeat = 1;
+    const flushStanza = () => {
+        if (currentStanza.length > 0) {
+            const count = Math.max(1, Math.min(10, stanzaRepeat));
+            for (let i = 0; i < count; i++) {
+                for (const l of currentStanza) result.push(l);
+            }
+            currentStanza = [];
+            stanzaRepeat = 1;
+        }
+    };
+    for (const rawLine of raw.split(/\r?\n/)) {
+        let line = rawLine.trim();
+        if (!line) { flushStanza(); continue; }
+        if (line.startsWith('#')) continue;
+        const match = line.match(REPEAT_MARKER_RE);
+        if (match) {
+            const parsed = Number(match[1] ?? match[2] ?? 1);
+            if (Number.isFinite(parsed) && parsed > 0) {
+                stanzaRepeat = Math.max(stanzaRepeat, Math.min(10, parsed));
+            }
+            line = line.replace(REPEAT_MARKER_RE, '').trim();
+            if (!line) { flushStanza(); continue; }
+        }
+        if (filterMetadataLines) {
+            if (METADATA_WORDS.has(line.toLowerCase())) { flushStanza(); continue; }
+            if (/^[-–—]+.*[-–—]*$/.test(line) || line.includes('-')) { flushStanza(); continue; }
+            if (/\d/.test(line)) { flushStanza(); continue; }
+        }
+        currentStanza.push(line);
     }
-    lines.push(line);
-  }
-  return lines;
+    flushStanza();
+    return result;
 }
 
 export class HymnalService {

@@ -48,6 +48,39 @@ interface BibleState {
   lastError?: string;
 }
 
+
+const BIBLE_BOOKS = [
+  'Genesis', 'Exodus', 'Leviticus', 'Numbers', 'Deuteronomy',
+  'Joshua', 'Judges', 'Ruth', '1 Samuel', '2 Samuel',
+  '1 Kings', '2 Kings', '1 Chronicles', '2 Chronicles', 'Ezra',
+  'Nehemiah', 'Esther', 'Job', 'Psalm', 'Proverbs',
+  'Ecclesiastes', 'Song of Solomon', 'Isaiah', 'Jeremiah', 'Lamentations',
+  'Ezekiel', 'Daniel', 'Hosea', 'Joel', 'Amos',
+  'Obadiah', 'Jonah', 'Micah', 'Nahum', 'Habakkuk',
+  'Zephaniah', 'Haggai', 'Zechariah', 'Malachi',
+  'Matthew', 'Mark', 'Luke', 'John', 'Acts',
+  'Romans', '1 Corinthians', '2 Corinthians', 'Galatians', 'Ephesians',
+  'Philippians', 'Colossians', '1 Thessalonians', '2 Thessalonians',
+  '1 Timothy', '2 Timothy', 'Titus', 'Philemon', 'Hebrews',
+  'James', '1 Peter', '2 Peter', '1 John', '2 John', '3 John',
+  'Jude', 'Revelation',
+];
+
+const HIL_BOOKS = [
+  'Genesis', 'Exodo', 'Salmo', 'Hulubaton', 'Isaias', 'Jeremias', 'Daniel',
+  'Mateo', 'Marcos', 'Lucas', 'Juan', 'Binuhatan', 'Roma',
+  '1 Corinto', '2 Corinto', 'Efeso', 'Filipos', 'Colosas',
+  'Hebreo', 'Santiago', '1 Pedro', '1 Juan', 'Bugna',
+];
+
+const POPULAR_REFS = [
+  'John 3:16', 'John 14:6', 'Psalm 23', 'Psalm 23:1', 'Psalm 91:1',
+  'Exodus 20:8', 'Exodus 20:8-11', 'Romans 8:28', 'Romans 6:23',
+  'Philippians 4:13', 'Jeremiah 29:11', 'Isaiah 41:10', 'Proverbs 3:5',
+  'Matthew 11:28', 'Matthew 28:19', '1 Corinthians 13:4', 'Revelation 22:12',
+  'Juan 3:16', 'Juan 14:6', 'Salmo 23:1', 'Exodo 20:8', 'Mateo 11:28', 'Roma 6:23',
+];
+
 const QUICK_REFS = ['John 3:16', 'Psalm 23', 'Exodus 20:8', 'Romans 8:28', 'Philippians 4:13', 'John 14:6', 'Matthew 11:28'];
 
 export const BiblePanel: React.FC = () => {
@@ -55,6 +88,8 @@ export const BiblePanel: React.FC = () => {
   const [refInput, setRefInput] = useState('John 3:16');
   const [folderDraft, setFolderDraft] = useState('D:\\liveStream\\OBS_Bibles');
   const [loading, setLoading] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [highlightIdx, setHighlightIdx] = useState(0);
 
   useEffect(() => {
     const socket = getStudioSocket();
@@ -81,6 +116,42 @@ export const BiblePanel: React.FC = () => {
     getStudioSocket().emit('bible:control', { action, ...payload });
   };
 
+  const suggestions = React.useMemo(() => {
+    const q = refInput.trim().toLowerCase();
+    const bookPool = state?.version === 'HLGN' ? [...HIL_BOOKS, ...BIBLE_BOOKS] : BIBLE_BOOKS;
+    const seen = new Set<string>();
+    const out: string[] = [];
+    const push = (val: string) => {
+      const k = val.toLowerCase();
+      if (!seen.has(k) && out.length < 8) {
+        seen.add(k);
+        out.push(val);
+      }
+    };
+    if (!q) {
+      for (const r of POPULAR_REFS.slice(0, 6)) push(r);
+      return out;
+    }
+    // 1. Loaded verses matching reference or text
+    for (const v of state?.verses ?? []) {
+      if (v.reference.toLowerCase().includes(q) || v.text.toLowerCase().includes(q)) {
+        push(v.reference);
+      }
+    }
+    // 2. Popular references matching query
+    for (const r of POPULAR_REFS) {
+      if (r.toLowerCase().includes(q)) push(r);
+    }
+    // 3. Matching Bible book names (prefix first, then substring)
+    for (const b of bookPool) {
+      if (b.toLowerCase().startsWith(q)) push(b);
+    }
+    for (const b of bookPool) {
+      if (!b.toLowerCase().startsWith(q) && b.toLowerCase().includes(q)) push(b);
+    }
+    return out;
+  }, [refInput, state?.version, state?.verses]);
+
   const handleLookup = async (overrideRef?: string, overrideVersion?: string) => {
     const reference = (overrideRef ?? refInput).trim();
     if (!reference) return;
@@ -98,6 +169,7 @@ export const BiblePanel: React.FC = () => {
         const next = (await res.json()) as BibleState;
         setState(next);
         setRefInput(reference);
+        setShowSuggestions(false);
       }
     } finally {
       setLoading(false);
@@ -160,25 +232,83 @@ export const BiblePanel: React.FC = () => {
           <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
             Search Reference or Keyword
           </label>
-          <div className="flex gap-1.5">
+          <div className="relative flex gap-1.5">
             <input
               value={refInput}
-              onChange={(e) => setRefInput(e.target.value)}
+              onFocus={() => setShowSuggestions(true)}
+              onBlur={() => setTimeout(() => setShowSuggestions(false), 140)}
+              onChange={(e) => {
+                setRefInput(e.target.value);
+                setShowSuggestions(true);
+                setHighlightIdx(0);
+              }}
               onKeyDown={(e) => {
+                if (showSuggestions && suggestions.length > 0) {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setHighlightIdx((i) => (i + 1) % suggestions.length);
+                    return;
+                  }
+                  if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setHighlightIdx((i) => (i - 1 + suggestions.length) % suggestions.length);
+                    return;
+                  }
+                  if (e.key === 'Escape') {
+                    setShowSuggestions(false);
+                    return;
+                  }
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const picked = suggestions[highlightIdx] ?? refInput;
+                    setRefInput(picked);
+                    setShowSuggestions(false);
+                    handleLookup(picked);
+                    return;
+                  }
+                }
                 if (e.key === 'Enter') handleLookup();
               }}
               placeholder="e.g. John 3:16 or Psalm 23"
               className="flex-1 bg-[#161e2e] border border-[#283652] rounded px-2 py-1.5 text-white text-[11px]"
+              autoComplete="off"
             />
             <button
               type="button"
-              onClick={() => handleLookup()}
+              onClick={() => {
+                setShowSuggestions(false);
+                handleLookup();
+              }}
               disabled={loading}
               className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-semibold flex items-center gap-1"
             >
               <Search className="w-3.5 h-3.5" />
               {loading ? '…' : 'Go'}
             </button>
+            {showSuggestions && suggestions.length > 0 && (
+              <div className="absolute left-0 right-14 top-full mt-1 z-50 bg-[#0d1320] border border-[#283652] rounded-lg shadow-2xl overflow-hidden max-h-56 overflow-y-auto">
+                {suggestions.map((sug, idx) => (
+                  <button
+                    key={sug}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setRefInput(sug);
+                      setShowSuggestions(false);
+                      handleLookup(sug);
+                    }}
+                    className={`w-full text-left px-2.5 py-1.5 text-[11px] flex items-center gap-2 transition-colors ${
+                      idx === highlightIdx
+                        ? 'bg-blue-600 text-white'
+                        : 'text-slate-200 hover:bg-[#1e293d]'
+                    }`}
+                  >
+                    <Search className="w-3 h-3 opacity-60 shrink-0" />
+                    <span className="truncate">{sug}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap gap-1 pt-1">
             {QUICK_REFS.map((qr) => (

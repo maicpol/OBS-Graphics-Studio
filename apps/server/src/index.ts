@@ -65,6 +65,35 @@ function clearAutoTimer(key: string): void {
   }
 }
 
+function scheduleAutoShow(
+  el: GraphicElement,
+  transition?: { type: 'cut' | 'fade' | 'move' | 'custom'; duration: number; moveDirection?: 'left' | 'right' | 'top' | 'bottom' | 'center' },
+  includeExitDuration = false
+): void {
+  const lt = el.lowerThird;
+  if (!lt || !lt.autoShowEnabled) return;
+  const showKey = `show:${el.id}`;
+  clearAutoTimer(showKey);
+  const exitSec = includeExitDuration && el.animation.exit.enabled ? el.animation.exit.duration : 0;
+  const showDelayMs = Math.max(
+    includeExitDuration ? 1000 : 100,
+    ((lt.autoShowDelay ?? 1) + exitSec) * 1000
+  );
+  autoTimers.set(
+    showKey,
+    setTimeout(() => {
+      autoTimers.delete(showKey);
+      const liveEl = programOutputState.elements.find((e) => e.id === el.id) ?? el;
+      applyLiveTrigger({
+        elementId: liveEl.id,
+        action: 'SHOW',
+        element: liveEl,
+        transition,
+      });
+    }, showDelayMs)
+  );
+}
+
 function scheduleAutoTiming(el: GraphicElement, transition?: { type: 'cut' | 'fade' | 'move' | 'custom'; duration: number; moveDirection?: 'left' | 'right' | 'top' | 'bottom' | 'center' }): void {
   const lt = el.lowerThird;
   if (!lt) return;
@@ -77,11 +106,14 @@ function scheduleAutoTiming(el: GraphicElement, transition?: { type: 'cut' | 'fa
       hideKey,
       setTimeout(() => {
         autoTimers.delete(hideKey);
-        applyLiveTrigger({
-          elementId: el.id,
-          action: 'HIDE',
-          transition,
-        });
+        applyLiveTrigger(
+          {
+            elementId: el.id,
+            action: 'HIDE',
+            transition,
+          },
+          { fromAutoTimer: true }
+        );
       }, delayMs)
     );
   }
@@ -261,20 +293,7 @@ io.on('connection', (socket) => {
       };
 
       if (hasAutoShow) {
-        const showKey = `show:${el.id}`;
-        const showDelayMs = Math.max(100, (el.lowerThird!.autoShowDelay ?? 1) * 1000);
-        autoTimers.set(
-          showKey,
-          setTimeout(() => {
-            autoTimers.delete(showKey);
-            applyLiveTrigger({
-              elementId: el.id,
-              action: 'SHOW',
-              element: el,
-              transition: payload.transition,
-            });
-          }, showDelayMs)
-        );
+        scheduleAutoShow(el, payload.transition, false);
       } else if (initialTarget === 'VISIBLE') {
         scheduleAutoTiming(el, payload.transition);
       }
@@ -298,6 +317,9 @@ io.on('connection', (socket) => {
 
   socket.on('live:clearAll', (payload?: { forceImmediate?: boolean }) => {
     const now = Date.now();
+    for (const key of Array.from(autoTimers.keys())) {
+      clearAutoTimer(key);
+    }
     const updatedStates: OutputState['activeStates'] = {};
     for (const el of programOutputState.elements) {
       updatedStates[el.id] = {
@@ -334,7 +356,7 @@ io.on('connection', (socket) => {
   });
 });
 
-function applyLiveTrigger(payload: LiveTriggerPayload): void {
+function applyLiveTrigger(payload: LiveTriggerPayload, options?: { fromAutoTimer?: boolean }): void {
   const now = Date.now();
   const nextElements = [...programOutputState.elements];
   if (payload.element) {
@@ -348,6 +370,16 @@ function applyLiveTrigger(payload: LiveTriggerPayload): void {
   if (target === 'HIDDEN') {
     clearAutoTimer(`show:${payload.elementId}`);
     clearAutoTimer(`hide:${payload.elementId}`);
+    if (options?.fromAutoTimer) {
+      const hiddenEl = nextElements.find((e) => e.id === payload.elementId);
+      if (
+        hiddenEl?.lowerThird?.autoLoopEnabled &&
+        hiddenEl.lowerThird.autoShowEnabled &&
+        hiddenEl.lowerThird.autoHideEnabled
+      ) {
+        scheduleAutoShow(hiddenEl, payload.transition, true);
+      }
+    }
   } else {
     const shownEl = nextElements.find((e) => e.id === payload.elementId);
     if (shownEl) scheduleAutoTiming(shownEl, payload.transition);

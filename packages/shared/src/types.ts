@@ -271,6 +271,7 @@ export interface LowerThirdData {
   autoShowDelay?: number; // seconds after layout is cued/taken live
   autoHideEnabled?: boolean;
   autoHideDuration?: number; // seconds to remain visible before Exit animation
+  autoLoopEnabled?: boolean; // automatically repeat the show/hide cycle
   programPart?: string; // e.g. Opening, Sermon, Special Music
   cueOrder?: number;
   // Position preset

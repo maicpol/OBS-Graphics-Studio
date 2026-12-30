@@ -246,6 +246,9 @@ export const LowerThirdDesigner: React.FC = () => {
                       <Clock className="w-2.5 h-2.5" />
                       {lt.lowerThird.autoShowEnabled && `In: ${lt.lowerThird.autoShowDelay ?? 1.5}s`}
                       {lt.lowerThird.autoHideEnabled && `Out: ${lt.lowerThird.autoHideDuration ?? 8}s`}
+                      {lt.lowerThird.autoLoopEnabled && lt.lowerThird.autoShowEnabled && lt.lowerThird.autoHideEnabled && (
+                        <span className="px-1 rounded bg-emerald-500/20 text-emerald-300 font-semibold">Loop</span>
+                      )}
                     </div>
                   )}
                   <div className="flex gap-1 pt-0.5">
@@ -1090,6 +1093,28 @@ export const LowerThirdDesigner: React.FC = () => {
                     <span className="text-[10px] text-slate-500">Triggers Exit animation automatically</span>
                   </div>
                 </div>
+                <label className="flex items-center gap-2 pt-1.5 border-t border-[#1f2b42] cursor-pointer text-slate-200">
+                  <input
+                    type="checkbox"
+                    disabled={!activeLT.lowerThird.autoShowEnabled || !activeLT.lowerThird.autoHideEnabled}
+                    checked={Boolean(activeLT.lowerThird.autoLoopEnabled)}
+                    onChange={(e) =>
+                      updateElement(activeLT.id, {
+                        lowerThird: {
+                          ...activeLT.lowerThird!,
+                          autoLoopEnabled: e.target.checked,
+                        },
+                      })
+                    }
+                    className="accent-blue-500 w-3.5 h-3.5 disabled:opacity-40"
+                  />
+                  <span className={(!activeLT.lowerThird.autoShowEnabled || !activeLT.lowerThird.autoHideEnabled) ? 'opacity-50' : ''}>
+                    Auto-Loop Show / Hide
+                  </span>
+                  <span className="text-[10px] text-slate-500 ml-auto">
+                    Repeats until hidden manually
+                  </span>
+                </label>
               </div>
             </>
           ) : (

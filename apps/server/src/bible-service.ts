@@ -67,6 +67,8 @@ export interface BibleState {
   reference: string;
   verses: BibleVerse[];
   currentVerseIndex: number;
+  versesToDisplay: number;
+  history: Array<{ reference: string; version: BibleVersionId; timestamp: number }>;
   displayEnabled: boolean;
   activeText: string;
   activeReference: string;
@@ -397,6 +399,17 @@ function normalizeRef(ref: string): string {
   return ref.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+
+function parseBookChapterVerse(query: string): { book: string; chapter: number; verse?: number } | null {
+  const m = query.trim().match(/^((?:[1-3]\s+)?[A-Za-z]+(?:\s+[A-Za-z]+)*)\s+(\d+)(?:\s*[:.]\s*(\d+))?/);
+  if (!m) return null;
+  return {
+    book: m[1].trim(),
+    chapter: Number(m[2]),
+    verse: m[3] ? Number(m[3]) : undefined,
+  };
+}
+
 function matchStarterVerses(version: BibleVersionId, query: string): BibleVerse[] {
   const list = STARTER_VERSES[version] ?? [];
   const q = normalizeRef(query);
@@ -435,8 +448,10 @@ export class BibleService {
       folderPath,
       version,
       reference: starter[0]?.reference ?? 'John 3:16',
-      verses: starter,
+      verses: [],
       currentVerseIndex: 0,
+      versesToDisplay: Math.max(1, Math.min(10, Number(initial?.versesToDisplay ?? 1))),
+      history: [],
       displayEnabled: false,
       activeText: '',
       activeReference: '',
@@ -504,38 +519,51 @@ export class BibleService {
     }
   }
 
+  private pushHistory(reference: string, version: BibleVersionId): void {
+    const clean = reference.trim();
+    if (!clean) return;
+    const key = `${clean.toLowerCase()}|${version}`;
+    const next = [
+      { reference: clean, version, timestamp: Date.now() },
+      ...this.state.history.filter((h) => `${h.reference.toLowerCase()}|${h.version}` !== key),
+    ].slice(0, 20);
+    this.state = { ...this.state, history: next };
+  }
+
   async lookup(reference: string, version: BibleVersionId = this.state.version): Promise<BibleState> {
     const query = reference.trim() || this.state.reference || 'John 3:16';
+    const parsed = parseBookChapterVerse(query);
+    const chapterQuery = parsed ? `${parsed.book} ${parsed.chapter}` : query;
     const available = this.scanAvailableVersions();
     const vInfo = available.find((v) => v.id === version);
     let found: BibleVerse[] = [];
     let lastError: string | undefined;
 
-    // 1. Check local offline JSON file if present
+    // 1. Check local offline JSON file (return WHOLE chapter when book+chapter is parsed)
     if (vInfo?.localFile) {
       const all = this.loadLocalBible(vInfo.localFile);
-      const q = normalizeRef(query);
-      found = all.filter((v) => {
-        const r = normalizeRef(v.reference);
-        const eng = normalizeRef(`${v.book} ${v.chapter}:${v.verse}`);
-        const ch = normalizeRef(`${v.book} ${v.chapter}`);
-        return r === q || eng === q || ch === q || r.startsWith(q) || eng.startsWith(q);
-      });
+      if (parsed) {
+        found = all.filter(
+          (v) =>
+            v.book.toLowerCase() === parsed.book.toLowerCase() &&
+            v.chapter === parsed.chapter
+        );
+      }
       if (found.length === 0) {
-        found = all.filter((v) => v.text.toLowerCase().includes(q)).slice(0, 20);
+        const q = normalizeRef(chapterQuery);
+        found = all.filter((v) => {
+          const r = normalizeRef(v.reference);
+          const eng = normalizeRef(`${v.book} ${v.chapter}:${v.verse}`);
+          return r.startsWith(q) || eng.startsWith(q) || v.text.toLowerCase().includes(q);
+        }).slice(0, 50);
       }
     }
 
-    // 2. Check built-in offline starter verses
-    if (found.length === 0) {
-      found = matchStarterVerses(version, query);
-    }
-
-    // 3. Fallback to free online bible-api.com for KJV / ASV / WEB
+    // 2. Try free online bible-api.com for the WHOLE CHAPTER (KJV / ASV / WEB)
     const apiTrans = API_TRANSLATIONS[version];
     if (found.length === 0 && apiTrans) {
       try {
-        const url = `https://bible-api.com/${encodeURIComponent(query)}?translation=${apiTrans}`;
+        const url = `https://bible-api.com/${encodeURIComponent(chapterQuery)}?translation=${apiTrans}`;
         const res = await fetch(url);
         if (res.ok) {
           const data = (await res.json()) as {
@@ -552,10 +580,18 @@ export class BibleService {
             }));
           }
         } else {
-          lastError = `Lookup failed (HTTP ${res.status}) for "${query}" in ${version}.`;
+          lastError = `Lookup failed (HTTP ${res.status}) for "${chapterQuery}" in ${version}.`;
         }
       } catch {
-        lastError = `Offline: could not reach online Bible API for "${query}".`;
+        lastError = `Offline: could not reach online Bible API for "${chapterQuery}".`;
+      }
+    }
+
+    // 3. Fallback to built-in offline verses if API unavailable or HLGN
+    if (found.length === 0) {
+      found = matchStarterVerses(version, parsed ? chapterQuery : query);
+      if (found.length === 0) {
+        found = matchStarterVerses(version, query);
       }
     }
 
@@ -566,34 +602,62 @@ export class BibleService {
           : `No verses found for "${query}" in ${version}.`;
     }
 
+    // Jump straight to the requested verse inside the loaded chapter
+    let targetIdx = 0;
+    if (parsed?.verse && found.length > 0) {
+      const idx = found.findIndex((v) => v.verse === parsed.verse);
+      if (idx >= 0) targetIdx = idx;
+    }
+
     this.state = {
       ...this.state,
       version,
       reference: query,
       verses: found,
-      currentVerseIndex: 0,
+      currentVerseIndex: targetIdx,
       availableVersions: available,
-      lastError,
+      lastError: found.length > 0 ? undefined : lastError,
       updatedAt: Date.now(),
     };
+    if (found.length > 0) {
+      this.pushHistory(query, version);
+    }
     this.recomputeActiveText(true);
     return this.getState();
   }
 
   private recomputeActiveText(emit = true): void {
-    const v = this.state.verses[this.state.currentVerseIndex];
-    if (!this.state.displayEnabled || !v) {
+    const total = this.state.verses.length;
+    const start = Math.max(0, Math.min(Math.max(0, total - 1), this.state.currentVerseIndex));
+    const count = Math.max(1, Math.min(10, this.state.versesToDisplay ?? 1));
+    const slice = this.state.verses.slice(start, start + count);
+    if (!this.state.displayEnabled || slice.length === 0) {
       this.state = {
         ...this.state,
         activeText: '',
         activeReference: '',
         updatedAt: Date.now(),
       };
-    } else {
+    } else if (slice.length === 1) {
       this.state = {
         ...this.state,
-        activeText: v.text,
-        activeReference: `${v.reference} (${this.state.version})`,
+        currentVerseIndex: start,
+        activeText: slice[0].text,
+        activeReference: `${slice[0].reference} (${this.state.version})`,
+        updatedAt: Date.now(),
+      };
+    } else {
+      const first = slice[0];
+      const last = slice[slice.length - 1];
+      const sameChapter = first.book === last.book && first.chapter === last.chapter;
+      const refLabel = sameChapter
+        ? `${first.book} ${first.chapter}:${first.verse}-${last.verse} (${this.state.version})`
+        : `${first.reference} - ${last.reference} (${this.state.version})`;
+      this.state = {
+        ...this.state,
+        currentVerseIndex: start,
+        activeText: slice.map((v) => `${v.verse} ${v.text}`).join('\n'),
+        activeReference: refLabel,
         updatedAt: Date.now(),
       };
     }
@@ -614,15 +678,24 @@ export class BibleService {
         this.state = { ...this.state, displayEnabled: !this.state.displayEnabled };
         this.recomputeActiveText(true);
         break;
+      case 'setVersesToDisplay': {
+        const count = Math.max(1, Math.min(10, Number(payload.count ?? 1)));
+        this.state = { ...this.state, versesToDisplay: count };
+        this.recomputeActiveText(true);
+        break;
+      }
       case 'setVerse': {
         const idx = Math.max(0, Math.min(Math.max(0, this.state.verses.length - 1), Number(payload.index ?? 0)));
         this.state = { ...this.state, currentVerseIndex: idx, displayEnabled: true };
+        const picked = this.state.verses[idx];
+        if (picked) this.pushHistory(picked.reference, this.state.version);
         this.recomputeActiveText(true);
         break;
       }
       case 'next': {
         if (this.state.verses.length === 0) break;
-        const nextIdx = this.state.currentVerseIndex + 1;
+        const step = Math.max(1, Math.min(10, this.state.versesToDisplay ?? 1));
+        const nextIdx = this.state.currentVerseIndex + step;
         if (nextIdx >= this.state.verses.length) {
           this.state = { ...this.state, displayEnabled: false };
         } else {
@@ -635,7 +708,7 @@ export class BibleService {
         if (this.state.verses.length === 0) break;
         this.state = {
           ...this.state,
-          currentVerseIndex: Math.max(0, this.state.currentVerseIndex - 1),
+          currentVerseIndex: Math.max(0, this.state.currentVerseIndex - Math.max(1, Math.min(10, this.state.versesToDisplay ?? 1))),
           displayEnabled: true,
         };
         this.recomputeActiveText(true);
@@ -644,15 +717,14 @@ export class BibleService {
       case 'setVersion': {
         const v = String(payload.version ?? 'KJV').toUpperCase() as BibleVersionId;
         if (VERSION_DEFS.some((d) => d.id === v)) {
-          const starter = matchStarterVerses(v, '');
           this.state = {
             ...this.state,
             version: v,
-            verses: starter,
+            verses: [],
             currentVerseIndex: 0,
             availableVersions: this.scanAvailableVersions(),
             lastError:
-              starter.length === 0 && !this.scanAvailableVersions().find((x) => x.id === v)?.localFile
+               !this.scanAvailableVersions().find((x) => x.id === v)?.localFile
                 ? `${v} is copyrighted — place ${LOCAL_FILE_ALIASES[v][0]} inside ${this.state.folderPath} for offline use.`
                 : undefined,
             updatedAt: Date.now(),

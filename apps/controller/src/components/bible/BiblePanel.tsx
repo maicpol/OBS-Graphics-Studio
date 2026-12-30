@@ -27,6 +27,8 @@ interface BibleState {
   reference: string;
   verses: BibleVerse[];
   currentVerseIndex: number;
+  versesToDisplay?: number;
+  history?: Array<{ reference: string; version: string; timestamp: number }>;
   displayEnabled: boolean;
   activeText: string;
   activeReference: string;
@@ -395,21 +397,33 @@ export const BiblePanel: React.FC = () => {
               </div>
             )}
           </div>
-          <div className="flex flex-wrap gap-1 pt-1">
-            {QUICK_REFS.map((qr) => (
-              <button
-                key={qr}
-                type="button"
-                onClick={() => handleLookup(qr)}
-                className="px-1.5 py-0.5 rounded bg-[#161e2e] hover:bg-[#1e293d] border border-[#283652] text-[10px] text-slate-300"
-              >
-                {qr}
-              </button>
-            ))}
-          </div>
+
           {state.lastError && (
             <div className="text-[10px] text-amber-300 bg-amber-950/40 border border-amber-700/50 rounded p-2">
               {state.lastError}
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-1.5 pt-2 border-t border-[#1f2b42]">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Verses History ({state.history?.length ?? 0})
+          </div>
+          {!state.history || state.history.length === 0 ? (
+            <div className="text-[10px] text-slate-500">No verses shown yet.</div>
+          ) : (
+            <div className="max-h-36 overflow-y-auto space-y-1 pr-0.5">
+              {state.history.map((h, i) => (
+                <button
+                  key={`${h.reference}-${h.version}-${i}`}
+                  type="button"
+                  onClick={() => handleLookup(h.reference, h.version)}
+                  className="w-full flex items-center justify-between gap-2 px-2 py-1 rounded bg-[#161e2e] hover:bg-[#1e293d] border border-[#283652] text-left text-[10px]"
+                >
+                  <span className="truncate font-semibold text-slate-200">{h.reference}</span>
+                  <span className="shrink-0 text-[9px] font-bold text-amber-400">{h.version === 'HLGN' ? 'HIL' : h.version}</span>
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -441,7 +455,26 @@ export const BiblePanel: React.FC = () => {
       <div className="lg:col-span-5 bg-[#101622] border border-[#1f2b42] rounded-xl p-3 flex flex-col gap-3 overflow-hidden">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <div className="text-sm font-bold text-white">Verses ({state.verses.length})</div>
+            <div className="flex items-center gap-2">
+              <div className="text-sm font-bold text-white">Chapter ({state.verses.length})</div>
+              <div className="flex items-center gap-0.5 bg-[#0d1320] border border-[#283652] rounded px-1 py-0.5">
+                <span className="text-[9px] text-slate-400 mr-1">Show:</span>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => sendControl('setVersesToDisplay', { count: n })}
+                    className={`w-4 h-4 rounded text-[9px] font-bold ${
+                      (state.versesToDisplay ?? 1) === n
+                        ? 'bg-amber-500 text-black'
+                        : 'text-slate-300 hover:bg-[#1e293d]'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="text-[10px] text-slate-400">
               {state.version === 'HLGN' ? 'Hiligaynon (Ang Pulong Sang Dios)' : state.version}
             </div>
@@ -481,9 +514,19 @@ export const BiblePanel: React.FC = () => {
         {/* Real-Time Interactive 16:9 Preview (Drag to move, edge handle to resize, double-click to edit) */}
         {(() => {
           const st = state.style;
-          const previewVerse = state.verses[state.currentVerseIndex] ?? state.verses[0];
-          const previewText = previewVerse?.text ?? 'For God so loved the world...';
-          const previewRef = previewVerse ? `${previewVerse.reference} (${state.version})` : `John 3:16 (${state.version})`;
+          const vCount = Math.max(1, Math.min(10, state.versesToDisplay ?? 1));
+          const pSlice = state.verses.slice(state.currentVerseIndex, state.currentVerseIndex + vCount);
+          const previewVerse = pSlice[0] ?? state.verses[0];
+          const previewText =
+            pSlice.length > 1
+              ? pSlice.map((v) => `${v.verse} ${v.text}`).join('\n')
+              : (previewVerse?.text ?? 'Search a reference (e.g. John 3:16 or Psalm 23) to load the whole chapter.');
+          const previewRef =
+            pSlice.length > 1
+              ? `${pSlice[0].book} ${pSlice[0].chapter}:${pSlice[0].verse}-${pSlice[pSlice.length - 1].verse} (${state.version})`
+              : previewVerse
+                ? `${previewVerse.reference} (${state.version})`
+                : `(${state.version})`;
           const bgOpacity = st.backgroundOpacity ?? 0.82;
           const hasBg = st.showBackground !== false && bgOpacity > 0;
           const feather = Math.max(0, Math.min(180, st.backgroundFeather ?? 56));
@@ -659,11 +702,12 @@ export const BiblePanel: React.FC = () => {
         <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
           {state.verses.length === 0 ? (
             <div className="text-slate-500 text-center py-10">
-              No verses loaded for this version yet. Search a reference or add a local JSON file.
+              Search a reference (e.g. John 3:16, Psalm 23, Exodus 20) to load the entire chapter.
             </div>
           ) : (
             state.verses.map((v, idx) => {
-              const active = idx === state.currentVerseIndex && state.displayEnabled;
+              const vCount = Math.max(1, Math.min(10, state.versesToDisplay ?? 1));
+              const active = idx >= state.currentVerseIndex && idx < state.currentVerseIndex + vCount && state.displayEnabled;
               return (
                 <button
                   key={`${v.reference}-${idx}`}

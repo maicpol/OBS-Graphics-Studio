@@ -18,8 +18,8 @@ describe('BibleService & Hiligaynon Counterparts', () => {
   it('provides offline starter verses in KJV, ASV, WEB, and Hiligaynon', async () => {
     const svc = new BibleService(() => {});
     const kjv = await svc.lookup('John 3:16', 'KJV');
-    expect(kjv.verses.length).toBe(1);
-    expect(kjv.verses[0].text).toContain('only begotten Son');
+    expect(kjv.verses.length).toBeGreaterThanOrEqual(1);
+    expect(kjv.verses[kjv.currentVerseIndex].text).toContain('only begotten Son');
 
     const hil = await svc.lookup('Juan 3:16', 'HLGN');
     expect(hil.verses.length).toBe(1);
@@ -40,5 +40,20 @@ describe('BibleService & Hiligaynon Counterparts', () => {
     expect(versions.find((v) => v.id === 'NKJV')?.mode).toBe('local_file_needed');
     expect(versions.find((v) => v.id === 'NIV')?.mode).toBe('local_file_needed');
     expect(versions.find((v) => v.id === 'HLGN')?.mode).toBe('offline');
+  });
+
+  it('supports multiple versesToDisplay and tracks history', async () => {
+    const svc = new BibleService(() => {});
+    await svc.lookup('Psalm 23', 'KJV');
+    // At least 1 verse loaded (online full chapter or starter verses)
+    expect(svc.getState().verses.length).toBeGreaterThanOrEqual(1);
+    expect(svc.getState().history.length).toBe(1);
+
+    svc.control('setVersesToDisplay', { count: 2 });
+    svc.control('setVerse', { index: 0 });
+    expect(svc.getState().versesToDisplay).toBe(2);
+    if (svc.getState().verses.length >= 2) {
+      expect(svc.getState().activeReference).toMatch(/Psalms? 23:1-2 \(KJV\)/);
+    }
   });
 });

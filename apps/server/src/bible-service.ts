@@ -723,10 +723,18 @@ export class BibleService {
             verses: [],
             currentVerseIndex: 0,
             availableVersions: this.scanAvailableVersions(),
-            lastError:
-               !this.scanAvailableVersions().find((x) => x.id === v)?.localFile
-                ? `${v} is copyrighted — place ${LOCAL_FILE_ALIASES[v][0]} inside ${this.state.folderPath} for offline use.`
-                : undefined,
+            lastError: (() => {
+              const vDef = VERSION_DEFS.find((d) => d.id === v);
+              const hasLocal = Boolean(this.scanAvailableVersions().find((x) => x.id === v)?.localFile);
+              if (hasLocal) return undefined;
+              if (v === 'HLGN') {
+                return `HLGN (Biblica® Libre Ang Pulong Sang Dios, CC BY-SA 4.0) — place hlgn.json inside ${this.state.folderPath} for full offline chapters, or search a built-in verse (Juan 3:16, Salmo 23:1, Exodo 20:8, Juan 14:6, Mateo 11:28, Roma 6:23).`;
+              }
+              if (vDef?.license === 'copyrighted') {
+                return `${v} is copyrighted — place your licensed ${LOCAL_FILE_ALIASES[v][0]} inside ${this.state.folderPath} for offline use.`;
+              }
+              return undefined;
+            })(),
             updatedAt: Date.now(),
           };
           this.recomputeActiveText(true);

@@ -108,6 +108,15 @@ const POPULAR_REFS = [
 
 const QUICK_REFS = ['John 3:16', 'Psalm 23', 'Exodus 20:8', 'Romans 8:28', 'Philippians 4:13', 'John 14:6', 'Matthew 11:28'];
 
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = (hex || '#000000').replace('#', '');
+  if (clean.length !== 6) return `rgba(0, 0, 0, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 export const BiblePanel: React.FC = () => {
   const [state, setState] = useState<BibleState | null>(null);
   const [refInput, setRefInput] = useState('John 3:16');
@@ -418,6 +427,141 @@ export const BiblePanel: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Real-Time 16:9 Preview (scaled from 1920x1080, updates live before going on air) */}
+        {(() => {
+          const st = state.style;
+          const previewVerse = state.verses[state.currentVerseIndex] ?? state.verses[0];
+          const previewText = previewVerse?.text ?? 'For God so loved the world...';
+          const previewRef = previewVerse ? `${previewVerse.reference} (${state.version})` : `John 3:16 (${state.version})`;
+          const bgOpacity = st.backgroundOpacity ?? 0.82;
+          const hasBg = st.showBackground !== false && bgOpacity > 0;
+          const feather = Math.max(0, Math.min(180, st.backgroundFeather ?? 56));
+          const outlineW = st.outlineWidth ?? 0;
+          const outlineCol = st.outlineColor ?? '#000000';
+          const align = st.align ?? 'left';
+          const justifyClass = align === 'left' ? 'justify-start' : align === 'right' ? 'justify-end' : 'justify-center';
+          const textAlignClass = align === 'left' ? 'text-left' : align === 'right' ? 'text-right' : 'text-center';
+          const refAlign = st.referenceAlign ?? (align === 'left' ? 'right' : align);
+          const refAlignClass = refAlign === 'left' ? 'text-left' : refAlign === 'right' ? 'text-right' : 'text-center';
+          const autoSize = st.autoSize !== false;
+          const maxW = Math.min(1880, Math.max(260, st.boxWidth ?? 960));
+          const bgRgba = hexToRgba(st.backgroundColor ?? '#000000', bgOpacity);
+          const displayText = st.showQuotes !== false ? `\u201C${previewText}\u201D` : previewText;
+          const outlineShadow =
+            outlineW > 0
+              ? [
+                  `-${outlineW}px -${outlineW}px 0 ${outlineCol}`,
+                  `${outlineW}px -${outlineW}px 0 ${outlineCol}`,
+                  `-${outlineW}px ${outlineW}px 0 ${outlineCol}`,
+                  `${outlineW}px ${outlineW}px 0 ${outlineCol}`,
+                  '0 4px 16px rgba(0,0,0,0.85)',
+                ].join(', ')
+              : hasBg
+                ? '0 2px 14px rgba(0,0,0,0.65)'
+                : '0 4px 14px rgba(0,0,0,0.85)';
+
+          return (
+            <div className="shrink-0 space-y-1">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="font-bold uppercase tracking-wider text-slate-400">
+                  16:9 Live Preview
+                </span>
+                <span className={`flex items-center gap-1 font-bold ${state.displayEnabled ? 'text-emerald-400' : 'text-slate-400'}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${state.displayEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+                  {state.displayEnabled ? 'ON AIR' : 'PREVIEW (HIDDEN)'}
+                </span>
+              </div>
+              <div
+                className="relative w-full aspect-video rounded-lg overflow-hidden border border-[#283652] bg-gradient-to-br from-[#1f2937] via-[#374151] to-[#111827]"
+                style={{ containerType: 'inline-size' }}
+              >
+                {/* Scaled 1920x1080 virtual canvas mapped cleanly via CSS scale */}
+                <div
+                  className="pointer-events-none absolute top-0 left-0 origin-top-left"
+                  style={{
+                    width: '1920px',
+                    height: '1080px',
+                    transform: 'scale(calc(100cqw / 1920px))',
+                  }}
+                >
+                  <div
+                    className={`absolute inset-x-0 flex ${justifyClass} px-14`}
+                    style={{
+                      bottom: `${st.bottomOffset ?? 160}px`,
+                      transform: `translate3d(${st.horizontalOffset ?? 0}px, 0, 0)`,
+                    }}
+                  >
+                    <div
+                      className={`relative inline-block ${textAlignClass}`}
+                      style={{
+                        width: autoSize ? 'fit-content' : `${maxW}px`,
+                        maxWidth: `${maxW}px`,
+                        minHeight: !autoSize && (st.minHeight ?? 0) > 0 ? `${st.minHeight}px` : undefined,
+                        paddingLeft: `${st.backgroundPaddingX ?? 44}px`,
+                        paddingRight: `${st.backgroundPaddingX ?? 44}px`,
+                        paddingTop: `${st.backgroundPaddingY ?? 28}px`,
+                        paddingBottom: `${st.backgroundPaddingY ?? 28}px`,
+                      }}
+                    >
+                      {hasBg && (
+                        <div
+                          aria-hidden="true"
+                          className="absolute -z-0"
+                          style={{
+                            inset: feather > 0 ? `-${Math.round(feather * 0.45)}px` : '0',
+                            borderRadius: `${(st.backgroundRadius ?? 20) + Math.round(feather * 0.35)}px`,
+                            filter: feather > 0 ? `blur(${feather}px)` : undefined,
+                            ...(st.backgroundFillType === 'gradient'
+                              ? {
+                                  background: `linear-gradient(${st.backgroundGradientAngle ?? 135}deg, ${bgRgba}, ${hexToRgba(
+                                    st.backgroundGradientEnd ?? '#0b1220',
+                                    bgOpacity
+                                  )})`,
+                                }
+                              : { backgroundColor: bgRgba }),
+                          }}
+                        />
+                      )}
+                      <div
+                        className="relative z-10 whitespace-pre-line"
+                        style={{
+                          fontSize: `${st.fontSize ?? 46}px`,
+                          fontWeight: st.fontWeight ?? 500,
+                          fontStyle: st.fontStyle ?? 'normal',
+                          textTransform: st.textTransform ?? 'none',
+                          letterSpacing: `${st.letterSpacing ?? 0}px`,
+                          lineHeight: st.lineHeight ?? 1.32,
+                          color: st.textColor ?? '#ffffff',
+                          fontFamily: st.fontFamily ?? '"Oswald", "Barlow Condensed", "Segoe UI", system-ui, sans-serif',
+                          WebkitTextStroke: outlineW > 0 ? `${outlineW * 2}px ${outlineCol}` : undefined,
+                          paintOrder: outlineW > 0 ? 'stroke fill' : undefined,
+                          textShadow: outlineShadow,
+                        }}
+                      >
+                        {displayText}
+                      </div>
+                      {st.showReference !== false && (
+                        <div
+                          className={`relative z-10 mt-3 ${refAlignClass}`}
+                          style={{
+                            fontSize: `${Math.max(18, Math.round((st.fontSize ?? 46) * 0.62))}px`,
+                            fontWeight: Math.max(300, (st.fontWeight ?? 500) - 100),
+                            color: st.accentColor ?? '#facc15',
+                            fontFamily: st.fontFamily ?? '"Oswald", "Barlow Condensed", "Segoe UI", system-ui, sans-serif',
+                            textShadow: hasBg ? '0 2px 10px rgba(0,0,0,0.65)' : outlineShadow,
+                          }}
+                        >
+                          {previewRef}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
           {state.verses.length === 0 ? (

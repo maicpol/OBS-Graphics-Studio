@@ -43,6 +43,10 @@ export function parseHymnFilename(filename: string): HymnFileInfo {
 }
 
 const REPEAT_MARKER_RE = /(?:^|\s)[\(\[]?\s*(?:(\d+)\s*[xX×]|[xX×]\s*(\d+))\s*[\)\]]?\s*$/;
+const SLIDE_OR_VERSE_NUM_RE = /^\s*(?:\(\d+\)|\d+[.)]?|\d+\s*\/\s*\d+)\s*$/;
+const SECTION_HEADER_RE = /^\s*[-–—\[(]*\s*(?:verse|stanza|chorus|refrain|bridge|tagalog|version|pre-chorus|outro|intro|ending|coda)(?:\s+\d+)?\s*[-–—\])]*\s*$/i;
+const DIVIDER_RE = /^\s*[-–—_=]{2,}\s*$/;
+
 export function parseHymnLines(raw: string, filterMetadataLines = true): string[] {
     const result: string[] = [];
     let currentStanza: string[] = [];
@@ -71,9 +75,12 @@ export function parseHymnLines(raw: string, filterMetadataLines = true): string[
             if (!line) { flushStanza(); continue; }
         }
         if (filterMetadataLines) {
-            if (METADATA_WORDS.has(line.toLowerCase())) { flushStanza(); continue; }
-            if (/^[-–—]+.*[-–—]*$/.test(line) || line.includes('-')) { flushStanza(); continue; }
-            if (/\d/.test(line)) { flushStanza(); continue; }
+            if (DIVIDER_RE.test(line)) { flushStanza(); continue; }
+            if (SLIDE_OR_VERSE_NUM_RE.test(line)) { flushStanza(); continue; }
+            if (SECTION_HEADER_RE.test(line) || METADATA_WORDS.has(line.toLowerCase())) {
+                if (currentStanza.length > 0) { flushStanza(); }
+                continue;
+            }
         }
         currentStanza.push(line);
     }

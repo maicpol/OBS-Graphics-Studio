@@ -1029,6 +1029,7 @@ export const LowerThirdDesigner: React.FC = () => {
                             lowerThird: {
                               ...activeLT.lowerThird!,
                               autoShowEnabled: e.target.checked,
+                              autoShowDelay: activeLT.lowerThird!.autoShowDelay ?? 1.5,
                             },
                           })
                         }
@@ -1066,6 +1067,7 @@ export const LowerThirdDesigner: React.FC = () => {
                             lowerThird: {
                               ...activeLT.lowerThird!,
                               autoHideEnabled: e.target.checked,
+                              autoHideDuration: activeLT.lowerThird!.autoHideDuration ?? 8,
                             },
                           })
                         }

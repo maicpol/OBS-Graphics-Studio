@@ -74,10 +74,10 @@ function scheduleAutoShow(
   if (!lt || !lt.autoShowEnabled) return;
   const showKey = `show:${el.id}`;
   clearAutoTimer(showKey);
-  const exitSec = includeExitDuration && el.animation.exit.enabled ? el.animation.exit.duration : 0;
+  const exitSec = includeExitDuration && el.animation?.exit?.enabled ? (el.animation.exit.duration ?? 0) : 0;
   const showDelayMs = Math.max(
     includeExitDuration ? 1000 : 100,
-    ((lt.autoShowDelay ?? 1) + exitSec) * 1000
+    (Number(lt.autoShowDelay ?? 1.5) + exitSec) * 1000
   );
   autoTimers.set(
     showKey,
@@ -98,10 +98,12 @@ function scheduleAutoTiming(el: GraphicElement, transition?: { type: 'cut' | 'fa
   const lt = el.lowerThird;
   if (!lt) return;
 
-  if (lt.autoHideEnabled && (lt.autoHideDuration ?? 0) > 0) {
+  const hideDurationSec = Number(lt.autoHideDuration ?? 8);
+  if (lt.autoHideEnabled && Number.isFinite(hideDurationSec) && hideDurationSec > 0) {
     const hideKey = `hide:${el.id}`;
     clearAutoTimer(hideKey);
-    const delayMs = Math.max(500, ((lt.autoHideDuration ?? 6) + (el.animation.entrance.enabled ? el.animation.entrance.duration : 0)) * 1000);
+    const entranceSec = el.animation?.entrance?.enabled ? (el.animation.entrance.duration ?? 0) : 0;
+    const delayMs = Math.max(500, (hideDurationSec + entranceSec) * 1000);
     autoTimers.set(
       hideKey,
       setTimeout(() => {
@@ -282,7 +284,7 @@ io.on('connection', (socket) => {
     }
 
     for (const el of payload.elements) {
-      const hasAutoShow = Boolean(el.lowerThird?.autoShowEnabled && (el.lowerThird?.autoShowDelay ?? 0) > 0);
+      const hasAutoShow = Boolean(el.lowerThird?.autoShowEnabled && Number(el.lowerThird?.autoShowDelay ?? 1.5) > 0);
       const initialTarget: 'VISIBLE' | 'HIDDEN' = hasAutoShow ? 'HIDDEN' : el.visible ? 'VISIBLE' : 'HIDDEN';
 
       activeStates[el.id] = {

@@ -544,8 +544,22 @@ export interface HymnalCaptionStyle {
   outlineColor?: string;
   outlineWidth?: number;
   showBackground?: boolean;
+  backgroundFillType?: 'solid' | 'gradient';
   backgroundColor: string;
+  backgroundGradientEnd?: string;
+  backgroundGradientAngle?: number;
   backgroundOpacity: number;
+  backgroundRadius?: number;
+  backgroundBorderColor?: string;
+  backgroundBorderWidth?: number;
+  backgroundPaddingX?: number;
+  backgroundPaddingY?: number;
+  showAccentBar?: boolean;
+  boxWidth?: number; // px (max width on 1920 reference canvas)
+  horizontalOffset?: number; // px offset from center/edge
+  align?: 'left' | 'center' | 'right';
+  autoDodgeLowerThirds?: boolean;
+  dodgeOffsetY?: number; // px lift above bottom when a lower third is live
   bottomOffset: number;
   showTitle: boolean;
   fontFamily: string;

@@ -75,6 +75,11 @@ export const OutputRenderer: React.FC = () => {
     hymnal && hymnal.powerEnabled && hymnal.displayEnabled && hymnal.activeText.trim()
   );
 
+  // Detect whether any lower third is currently live on Program output
+  const anyLowerThirdLive = outputState.elements.some(
+    (el) => el.type === 'lower_third' && outputState.activeStates[el.id]?.target === 'VISIBLE'
+  );
+
   return (
     <div className="fixed inset-0 w-screen h-screen bg-transparent overflow-hidden pointer-events-none">
       <BroadcastStage
@@ -105,29 +110,69 @@ export const OutputRenderer: React.FC = () => {
               ].join(', ')
             : '0 3px 12px rgba(0,0,0,0.75)';
 
+        const autoDodge = hymnal.style.autoDodgeLowerThirds !== false;
+        const effectiveBottom =
+          autoDodge && anyLowerThirdLive
+            ? Math.max(hymnal.style.bottomOffset, hymnal.style.dodgeOffsetY ?? 220)
+            : hymnal.style.bottomOffset;
+        const align = hymnal.style.align ?? 'center';
+        const justifyClass =
+          align === 'left' ? 'justify-start' : align === 'right' ? 'justify-end' : 'justify-center';
+        const textAlignClass =
+          align === 'left' ? 'text-left' : align === 'right' ? 'text-right' : 'text-center';
+        const offsetX = hymnal.style.horizontalOffset ?? 0;
+
         return (
           <div
-            className="fixed inset-x-0 flex justify-center px-12 transition-all duration-300 ease-out"
+            className={`fixed inset-x-0 flex ${justifyClass} px-12`}
             style={{
-              bottom: `${hymnal.style.bottomOffset}px`,
+              bottom: `${effectiveBottom}px`,
               opacity: showHymnal ? 1 : 0,
-              transform: showHymnal ? 'translateY(0)' : 'translateY(24px)',
+              transform: showHymnal
+                ? `translate3d(${offsetX}px, 0, 0)`
+                : `translate3d(${offsetX}px, 24px, 0)`,
+              transition:
+                'bottom 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease-out, transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
             <div
-              className={`max-w-[90vw] text-center ${
-                hasBg ? 'px-10 py-5 rounded-2xl shadow-2xl border border-white/10' : 'px-4 py-1'
-              }`}
+              className={`${textAlignClass} ${hasBg ? 'shadow-2xl' : 'px-4 py-1'}`}
               style={
                 hasBg
                   ? {
-                      backgroundColor: hexToRgba(
-                        hymnal.style.backgroundColor,
-                        hymnal.style.backgroundOpacity
-                      ),
-                      borderBottom: `4px solid ${hymnal.style.accentColor}`,
+                      width: `${Math.min(1880, Math.max(320, hymnal.style.boxWidth ?? 1640))}px`,
+                      maxWidth: '94vw',
+                      paddingLeft: `${hymnal.style.backgroundPaddingX ?? 40}px`,
+                      paddingRight: `${hymnal.style.backgroundPaddingX ?? 40}px`,
+                      paddingTop: `${hymnal.style.backgroundPaddingY ?? 20}px`,
+                      paddingBottom: `${hymnal.style.backgroundPaddingY ?? 20}px`,
+                      borderRadius: `${hymnal.style.backgroundRadius ?? 16}px`,
+                      background:
+                        hymnal.style.backgroundFillType === 'gradient'
+                          ? `linear-gradient(${hymnal.style.backgroundGradientAngle ?? 135}deg, ${hexToRgba(
+                              hymnal.style.backgroundColor,
+                              hymnal.style.backgroundOpacity
+                            )}, ${hexToRgba(
+                              hymnal.style.backgroundGradientEnd ?? '#1e3a8a',
+                              hymnal.style.backgroundOpacity
+                            )})`
+                          : hexToRgba(
+                              hymnal.style.backgroundColor,
+                              hymnal.style.backgroundOpacity
+                            ),
+                      border:
+                        (hymnal.style.backgroundBorderWidth ?? 0) > 0
+                          ? `${hymnal.style.backgroundBorderWidth}px solid ${hymnal.style.backgroundBorderColor ?? 'rgba(255,255,255,0.2)'}`
+                          : undefined,
+                      borderBottom: hymnal.style.showAccentBar
+                        ? `4px solid ${hymnal.style.accentColor}`
+                        : (hymnal.style.backgroundBorderWidth ?? 0) > 0
+                          ? `${hymnal.style.backgroundBorderWidth}px solid ${hymnal.style.backgroundBorderColor ?? 'rgba(255,255,255,0.2)'}`
+                          : undefined,
                     }
                   : {
+                      width: `${Math.min(1880, Math.max(320, hymnal.style.boxWidth ?? 1640))}px`,
+                      maxWidth: '94vw',
                       backgroundColor: 'transparent',
                     }
               }

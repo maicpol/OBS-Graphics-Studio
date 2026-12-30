@@ -154,8 +154,7 @@ export const HymnalPanel: React.FC = () => {
               )}
             </h2>
             <p className="text-[11px] text-slate-400">
-              {files.length} hymns loaded • Syncs to OBS <code className="text-blue-300">/output</code>
-              {state.syncLegacyCaptionFile ? ' & legacy caption.txt' : ''}
+              {files.length} hymns loaded • Direct to OBS <code className="text-blue-300">/output</code> (no file writes)
             </p>
           </div>
         </div>
@@ -262,9 +261,31 @@ export const HymnalPanel: React.FC = () => {
           </div>
 
           {/* Live Caption Preview Box */}
-          <div className="min-h-[96px] rounded-xl bg-[#070b13] border border-[#283652] p-4 flex flex-col items-center justify-center text-center">
+          <div className="min-h-[104px] rounded-xl checker-bg border border-[#283652] p-4 flex flex-col items-center justify-center text-center">
             {isShowing ? (
-              <>
+              <div
+                className="max-w-full text-center transition-all"
+                style={
+                  state.style.showBackground && state.style.backgroundOpacity > 0
+                    ? {
+                        padding: `${Math.min(18, Math.round((state.style.backgroundPaddingY ?? 20) * 0.5))}px ${Math.min(28, Math.round((state.style.backgroundPaddingX ?? 40) * 0.5))}px`,
+                        borderRadius: `${Math.round((state.style.backgroundRadius ?? 16) * 0.6)}px`,
+                        background:
+                          state.style.backgroundFillType === 'gradient'
+                            ? `linear-gradient(${state.style.backgroundGradientAngle ?? 135}deg, ${state.style.backgroundColor}, ${state.style.backgroundGradientEnd ?? '#1e3a8a'})`
+                            : state.style.backgroundColor,
+                        opacity: Math.max(0.2, state.style.backgroundOpacity),
+                        border:
+                          (state.style.backgroundBorderWidth ?? 0) > 0
+                            ? `${Math.max(1, Math.round((state.style.backgroundBorderWidth ?? 0) * 0.6))}px solid ${state.style.backgroundBorderColor ?? '#ffffff'}`
+                            : undefined,
+                        borderBottom: state.style.showAccentBar
+                          ? `3px solid ${state.style.accentColor}`
+                          : undefined,
+                      }
+                    : undefined
+                }
+              >
                 {state.style.showTitle && state.selectedTitle && (
                   <div
                     className="text-[10px] uppercase tracking-widest font-bold mb-1"
@@ -288,7 +309,7 @@ export const HymnalPanel: React.FC = () => {
                 >
                   {state.activeText}
                 </div>
-              </>
+              </div>
             ) : (
               <div className="text-xs text-slate-500">Lyrics hidden from live output</div>
             )}
@@ -389,17 +410,7 @@ export const HymnalPanel: React.FC = () => {
             >
               Load Folder
             </button>
-            <label className="flex items-center gap-2 cursor-pointer text-slate-300 pt-1">
-              <input
-                type="checkbox"
-                checked={state.syncLegacyCaptionFile}
-                onChange={(e) =>
-                  sendControl('setConfig', { syncLegacyCaptionFile: e.target.checked })
-                }
-                className="accent-blue-500"
-              />
-              Also write legacy `caption.txt`
-            </label>
+
             <label className="flex items-center gap-2 cursor-pointer text-slate-300">
               <input
                 type="checkbox"
@@ -511,6 +522,154 @@ export const HymnalPanel: React.FC = () => {
                 className="w-full accent-blue-500"
               />
             </div>
+            {/* Position, Size & Smart Lower-Third Dodge */}
+            <div className="space-y-2 p-2 rounded-lg bg-[#0b101b] border border-emerald-500/30">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                  Position &amp; Size
+                </span>
+                <button
+                  onClick={() =>
+                    sendControl('setStyle', {
+                      style: {
+                        align: 'center',
+                        horizontalOffset: 0,
+                        bottomOffset: 64,
+                        boxWidth: 1640,
+                        backgroundPaddingX: 40,
+                        backgroundPaddingY: 20,
+                      },
+                    })
+                  }
+                  className="text-[9px] text-blue-300 hover:underline"
+                >
+                  Reset
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {(['left', 'center', 'right'] as const).map((al) => (
+                  <button
+                    key={al}
+                    onClick={() => sendControl('setStyle', { style: { align: al } })}
+                    className={`py-1 rounded text-[10px] font-semibold capitalize border ${
+                      (state.style.align ?? 'center') === al
+                        ? 'bg-emerald-600 border-emerald-400 text-white'
+                        : 'bg-[#161e2e] border-[#283652] text-slate-300'
+                    }`}
+                  >
+                    {al}
+                  </button>
+                ))}
+              </div>
+              <div>
+                <label className="block text-[10px] text-slate-400 mb-0.5">
+                  Width ({state.style.boxWidth ?? 1640}px)
+                </label>
+                <input
+                  type="range"
+                  min={400}
+                  max={1860}
+                  step={20}
+                  value={state.style.boxWidth ?? 1640}
+                  onChange={(e) =>
+                    sendControl('setStyle', { style: { boxWidth: Number(e.target.value) } })
+                  }
+                  className="w-full accent-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] text-slate-400 mb-0.5">
+                  Horizontal Offset ({state.style.horizontalOffset ?? 0}px)
+                </label>
+                <input
+                  type="range"
+                  min={-600}
+                  max={600}
+                  step={10}
+                  value={state.style.horizontalOffset ?? 0}
+                  onChange={(e) =>
+                    sendControl('setStyle', {
+                      style: { horizontalOffset: Number(e.target.value) },
+                    })
+                  }
+                  className="w-full accent-emerald-500"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-0.5">
+                    Pad X ({state.style.backgroundPaddingX ?? 40}px)
+                  </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={120}
+                    step={4}
+                    value={state.style.backgroundPaddingX ?? 40}
+                    onChange={(e) =>
+                      sendControl('setStyle', {
+                        style: { backgroundPaddingX: Number(e.target.value) },
+                      })
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-0.5">
+                    Pad Y ({state.style.backgroundPaddingY ?? 20}px)
+                  </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={80}
+                    step={2}
+                    value={state.style.backgroundPaddingY ?? 20}
+                    onChange={(e) =>
+                      sendControl('setStyle', {
+                        style: { backgroundPaddingY: Number(e.target.value) },
+                      })
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </div>
+              </div>
+              <div className="pt-1 border-t border-[#1f2b42] space-y-1">
+                <label className="flex items-center gap-2 cursor-pointer text-[10px] text-amber-200 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={state.style.autoDodgeLowerThirds !== false}
+                    onChange={(e) =>
+                      sendControl('setStyle', {
+                        style: { autoDodgeLowerThirds: e.target.checked },
+                      })
+                    }
+                    className="accent-amber-500"
+                  />
+                  Auto-move above Lower Thirds
+                </label>
+                {state.style.autoDodgeLowerThirds !== false && (
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      Lift Height ({state.style.dodgeOffsetY ?? 220}px from bottom)
+                    </label>
+                    <input
+                      type="range"
+                      min={120}
+                      max={480}
+                      step={10}
+                      value={state.style.dodgeOffsetY ?? 220}
+                      onChange={(e) =>
+                        sendControl('setStyle', {
+                          style: { dodgeOffsetY: Number(e.target.value) },
+                        })
+                      }
+                      className="w-full accent-amber-500"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
             <label className="flex items-center gap-2 cursor-pointer text-slate-300">
               <input
                 type="checkbox"
@@ -560,24 +719,158 @@ export const HymnalPanel: React.FC = () => {
                 />
               </div>
             </div>
-            <div>
-              <label className="block text-[10px] text-slate-400 mb-0.5">
-                Background Opacity ({Math.round(state.style.backgroundOpacity * 100)}%)
-              </label>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={state.style.backgroundOpacity}
-                onChange={(e) =>
-                  sendControl('setStyle', {
-                    style: { backgroundOpacity: Number(e.target.value) },
-                  })
-                }
-                className="w-full accent-blue-500"
-              />
-            </div>
+            {state.style.showBackground && (
+              <div className="space-y-2 p-2 rounded-lg bg-[#0b101b] border border-[#1f2b42]">
+                <div className="grid grid-cols-2 gap-1">
+                  {(['solid', 'gradient'] as const).map((ft) => (
+                    <button
+                      key={ft}
+                      onClick={() =>
+                        sendControl('setStyle', { style: { backgroundFillType: ft } })
+                      }
+                      className={`py-1 rounded text-[10px] font-semibold capitalize border ${
+                        (state.style.backgroundFillType ?? 'solid') === ft
+                          ? 'bg-blue-600 border-blue-400 text-white'
+                          : 'bg-[#161e2e] border-[#283652] text-slate-300'
+                      }`}
+                    >
+                      {ft}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      {state.style.backgroundFillType === 'gradient' ? 'Start' : 'Color'}
+                    </label>
+                    <input
+                      type="color"
+                      value={state.style.backgroundColor}
+                      onChange={(e) =>
+                        sendControl('setStyle', { style: { backgroundColor: e.target.value } })
+                      }
+                      className="w-full h-6 rounded cursor-pointer bg-transparent"
+                    />
+                  </div>
+                  {state.style.backgroundFillType === 'gradient' && (
+                    <div>
+                      <label className="block text-[10px] text-slate-400 mb-0.5">End</label>
+                      <input
+                        type="color"
+                        value={state.style.backgroundGradientEnd ?? '#1e3a8a'}
+                        onChange={(e) =>
+                          sendControl('setStyle', {
+                            style: { backgroundGradientEnd: e.target.value },
+                          })
+                        }
+                        className="w-full h-6 rounded cursor-pointer bg-transparent"
+                      />
+                    </div>
+                  )}
+                </div>
+                {state.style.backgroundFillType === 'gradient' && (
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      Angle ({state.style.backgroundGradientAngle ?? 135}°)
+                    </label>
+                    <input
+                      type="range"
+                      min={0}
+                      max={360}
+                      value={state.style.backgroundGradientAngle ?? 135}
+                      onChange={(e) =>
+                        sendControl('setStyle', {
+                          style: { backgroundGradientAngle: Number(e.target.value) },
+                        })
+                      }
+                      className="w-full accent-cyan-500"
+                    />
+                  </div>
+                )}
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-0.5">
+                    Opacity ({Math.round(state.style.backgroundOpacity * 100)}%)
+                  </label>
+                  <input
+                    type="range"
+                    min={0.05}
+                    max={1}
+                    step={0.05}
+                    value={state.style.backgroundOpacity || 0.8}
+                    onChange={(e) =>
+                      sendControl('setStyle', {
+                        style: { backgroundOpacity: Number(e.target.value) },
+                      })
+                    }
+                    className="w-full accent-blue-500"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      Radius ({state.style.backgroundRadius ?? 16}px)
+                    </label>
+                    <input
+                      type="range"
+                      min={0}
+                      max={48}
+                      value={state.style.backgroundRadius ?? 16}
+                      onChange={(e) =>
+                        sendControl('setStyle', {
+                          style: { backgroundRadius: Number(e.target.value) },
+                        })
+                      }
+                      className="w-full accent-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      Border ({state.style.backgroundBorderWidth ?? 0}px)
+                    </label>
+                    <input
+                      type="range"
+                      min={0}
+                      max={8}
+                      value={state.style.backgroundBorderWidth ?? 0}
+                      onChange={(e) =>
+                        sendControl('setStyle', {
+                          style: { backgroundBorderWidth: Number(e.target.value) },
+                        })
+                      }
+                      className="w-full accent-blue-500"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">Border Color</label>
+                    <input
+                      type="color"
+                      value={state.style.backgroundBorderColor ?? '#ffffff'}
+                      onChange={(e) =>
+                        sendControl('setStyle', {
+                          style: { backgroundBorderColor: e.target.value },
+                        })
+                      }
+                      className="w-full h-6 rounded cursor-pointer bg-transparent"
+                    />
+                  </div>
+                  <label className="flex items-center gap-1.5 cursor-pointer text-[10px] text-slate-300 pt-3">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(state.style.showAccentBar)}
+                      onChange={(e) =>
+                        sendControl('setStyle', {
+                          style: { showAccentBar: e.target.checked },
+                        })
+                      }
+                      className="accent-amber-500"
+                    />
+                    Accent Strip
+                  </label>
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[10px] text-slate-400 mb-0.5">Text Color</label>

@@ -60,19 +60,14 @@ describe('OBS_Hymnal Integration', () => {
       svc.control('setDisplay', { enabled: true });
 
       expect(svc.getState().activeText).toBe('Line one of praise\nLine two of joy');
-      expect(fs.readFileSync(path.join(rootDir, 'caption.txt'), 'utf-8')).toBe(
-        'Line one of praise\nLine two of joy'
-      );
+      expect(fs.existsSync(path.join(rootDir, 'caption.txt'))).toBe(false);
 
       svc.control('next');
       expect(svc.getState().activeText).toBe('Line three of peace');
 
       svc.control('setPower', { enabled: false });
       expect(svc.getState().activeText).toBe('');
-      expect(fs.existsSync(path.join(rootDir, 'caption.txt'))).toBe(false);
-      expect(JSON.parse(fs.readFileSync(path.join(rootDir, 'power_state.json'), 'utf-8'))).toEqual({
-        enabled: false,
-      });
+      expect(fs.existsSync(path.join(rootDir, 'power_state.json'))).toBe(false);
     } finally {
       fs.rmSync(rootDir, { recursive: true, force: true });
     }

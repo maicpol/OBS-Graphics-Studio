@@ -537,6 +537,7 @@ export interface HymnFileInfo {
   filename: string;
   title: string;
   number?: string;
+  hiligaynonTitle?: string;
 }
 
 export interface HymnalCaptionStyle {

@@ -19,6 +19,7 @@ import type {
 } from '@ogs/shared';
 import { StudioDatabase } from './db.js';
 import { HymnalService } from './hymnal-service.js';
+import { BibleService, type BibleVersionId } from './bible-service.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.OGS_DATA_DIR ?? path.resolve(__dirname, '../data');
@@ -43,6 +44,15 @@ const hymnalService = new HymnalService((hymnalState) => {
     style: hymnalState.style,
   });
 }, savedHymnal as any);
+const savedBible = db.getKv<Record<string, unknown>>('bible_config') ?? undefined;
+const bibleService = new BibleService((bibleState) => {
+  io.emit('bible:sync', bibleState);
+  db.setKv('bible_config', {
+    folderPath: bibleState.folderPath,
+    version: bibleState.version,
+    style: bibleState.style,
+  });
+}, savedBible as any);
 
 // Authoritative server-side Program output state (shared across controllers & isolated OBS Browser Source)
 let programOutputState: OutputState = {
@@ -74,10 +84,10 @@ function scheduleAutoShow(
   if (!lt || !lt.autoShowEnabled) return;
   const showKey = `show:${el.id}`;
   clearAutoTimer(showKey);
-  const exitSec = includeExitDuration && el.animation?.exit?.enabled ? (el.animation.exit.duration ?? 0) : 0;
+  const exitSec = includeExitDuration && el.animation.exit.enabled ? el.animation.exit.duration : 0;
   const showDelayMs = Math.max(
     includeExitDuration ? 1000 : 100,
-    (Number(lt.autoShowDelay ?? 1.5) + exitSec) * 1000
+    ((lt.autoShowDelay ?? 1) + exitSec) * 1000
   );
   autoTimers.set(
     showKey,
@@ -98,12 +108,10 @@ function scheduleAutoTiming(el: GraphicElement, transition?: { type: 'cut' | 'fa
   const lt = el.lowerThird;
   if (!lt) return;
 
-  const hideDurationSec = Number(lt.autoHideDuration ?? 8);
-  if (lt.autoHideEnabled && Number.isFinite(hideDurationSec) && hideDurationSec > 0) {
+  if (lt.autoHideEnabled && (lt.autoHideDuration ?? 0) > 0) {
     const hideKey = `hide:${el.id}`;
     clearAutoTimer(hideKey);
-    const entranceSec = el.animation?.entrance?.enabled ? (el.animation.entrance.duration ?? 0) : 0;
-    const delayMs = Math.max(500, (hideDurationSec + entranceSec) * 1000);
+    const delayMs = Math.max(500, ((lt.autoHideDuration ?? 6) + (el.animation.entrance.enabled ? el.animation.entrance.duration : 0)) * 1000);
     autoTimers.set(
       hideKey,
       setTimeout(() => {
@@ -291,7 +299,7 @@ io.on('connection', (socket) => {
     }
 
     for (const el of payload.elements) {
-      const hasAutoShow = Boolean(el.lowerThird?.autoShowEnabled && Number(el.lowerThird?.autoShowDelay ?? 1.5) > 0);
+      const hasAutoShow = Boolean(el.lowerThird?.autoShowEnabled && (el.lowerThird?.autoShowDelay ?? 0) > 0);
       const initialTarget: 'VISIBLE' | 'HIDDEN' = hasAutoShow ? 'HIDDEN' : el.visible ? 'VISIBLE' : 'HIDDEN';
 
       activeStates[el.id] = {
@@ -736,6 +744,29 @@ app.post('/api/obs/browser-source', async (req, res) => {
 });
 
 // Hymnal / Live Lyrics Integration (D:\liveStream\OBS_Hymnal)
+app.get('/api/bible/state', (_req, res) => {
+  res.json(bibleService.getState());
+});
+
+app.get('/api/bible/versions', (_req, res) => {
+  res.json({ versions: bibleService.scanAvailableVersions() });
+});
+
+app.post('/api/bible/lookup', async (req, res) => {
+  const { reference, version } = req.body as { reference?: string; version?: BibleVersionId };
+  const state = await bibleService.lookup(reference ?? '', version);
+  res.json(state);
+});
+
+app.post('/api/bible/control', (req, res) => {
+  const { action, ...rest } = req.body as { action: string; [k: string]: unknown };
+  const state = bibleService.control(action, rest);
+  if (state.displayEnabled && hymnalService.getState().displayEnabled) {
+    hymnalService.control('setDisplay', { enabled: false });
+  }
+  res.json(state);
+});
+
 app.get('/api/hymnal/state', (_req, res) => {
   res.json(hymnalService.getState());
 });

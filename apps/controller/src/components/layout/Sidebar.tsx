@@ -12,6 +12,7 @@ import {
   Settings,
   Tv,
   Music,
+  BookOpen,
 } from 'lucide-react';
 import { useStudioStore, type StudioSection } from '../../store/useStudioStore';
 
@@ -24,6 +25,7 @@ const NAV_ITEMS: Array<{ id: StudioSection; label: string; icon: React.Component
   { id: 'animation', label: 'Animation Studio', icon: Sparkles },
   { id: 'live', label: 'Live Controller', icon: Radio },
   { id: 'hymnal', label: 'Hymnal / Lyrics', icon: Music },
+  { id: 'bible', label: 'Bible Verses', icon: BookOpen },
   { id: 'media', label: 'Media Library', icon: ImageIcon },
   { id: 'obs', label: 'OBS Connection', icon: Wifi },
   { id: 'settings', label: 'Settings', icon: Settings },

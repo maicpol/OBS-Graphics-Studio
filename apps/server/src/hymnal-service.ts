@@ -1,4 +1,4 @@
-﻿import fs from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
 import type { HymnalCaptionStyle, HymnalRepeatScope, HymnalState, HymnFileInfo } from '@ogs/shared';
 
@@ -33,13 +33,89 @@ const DEFAULT_STYLE: HymnalCaptionStyle = {
   fontFamily: 'Inter, system-ui, sans-serif',
 };
 
+
+// Verified English -> Hiligaynon hymn counterpart titles
+const HILIGAYNON_TITLE_MAP: Array<[string, string]> = [
+  ['a shelter in the time of storm', 'Kalasag sa Dakung Unus'],
+  ['all hail the pow', "Dayawon Ta'ng Kagamhanan"],
+  ['beulah land', 'Duta sang Kahimayaan'],
+  ['blessed assurance', 'Bulahan nga Pagsalig'],
+  ['bringing in the sheaves', "Dalha'ng Inupong"],
+  ['christ returneth', 'Si Kristo Magabalik'],
+  ['constantly abiding', 'Pabilin Gihapon'],
+  ['count your blessings', 'Pag-isipa ang mga Bugay'],
+  ['crown him with many crowns', 'Purungpurungan ta'],
+  ['does jesus care', 'May Kabalaka ang Dios bala?'],
+  ['down from his glory', 'Gikan sa Langit'],
+  ['face to face', 'Maga Kita-ay kami Nian'],
+  ['faith is the victory', 'Ang Pagtoo, Ang Pagdaug'],
+  ['give of your best to the master', 'Ihatag mo sa Ginoo'],
+  ['grace greater than our sin', 'Bugay labaw sa sala ta'],
+  ['great is thy faithfulness', 'Dakung Katutum Mo'],
+  ['hark, the herald angels sing', 'Pamati-i ang Ambahan'],
+  ['have thine own way', 'O Dios Tumana ang Buut Mo'],
+  ['he hideth my soul', 'Ginatago Nia ang Kalag Ko'],
+  ['he lifted me', 'Ginbayaw nia ang Kalag ko'],
+  ['he lives', 'Buhi, Buhi si Kristo Hesus'],
+  ['heaven came down', 'Himaya Nia'],
+  ['his eye is on the sparrow', 'Ang Mata Nia sa Maya'],
+  ['i am thine', 'Dalha ako malapit'],
+  ['i know whom i have believed', 'Akon nga nakilal-an'],
+  ['i love to tell the story', 'Ginahigugma Nakon'],
+  ['i surrender all', 'Ginatugyan Ko'],
+  ['if i gained the world', 'Kon ma-angkon ko ang Kalibutan'],
+  ['in my heart there rings a melody', 'Sa akon Tagiposoon may Ambahanon'],
+  ['is your all on the altar', 'Natugyan mo?'],
+  ['it is well with my soul', 'Kalinong sang Kalag'],
+  ['joy to the world', 'Magkalipay! Kadutaan!'],
+  ['love divine', "Gugma'ng Diosnon"],
+  ['love lifted me', 'Gugma sang Dios'],
+  ['make me a blessing', 'Himua ako Pagpakama-ayo'],
+  ['make my life beautiful', 'Kabuhing Matahum'],
+  ['no one ever cared for me like jesus', 'Way Iban Nabalaka sa akon'],
+  ['nothing but the blood', 'Sa Dugo lamang ni Hesus'],
+  ['o jesus i have promised', 'Hesus, Ako Nagsaad'],
+  ['o that will be glory', 'Ang Kahimayaan Ko'],
+  ['onward christian soldiers', 'Soldadong Kristianos'],
+  ['rock of ages', 'Bato sang Panag-on'],
+  ['savior, like a shepherd', 'Hesus, Bantay ka sa amon'],
+  ['standing on the promises', 'Nagatindug sa Panaad'],
+  ['sweeter as the years go by', 'Gatam-is sa Gihapon'],
+  ['take the name of jesus', 'Dalha ang Ngalan ni Hesus'],
+  ['the banner of the cross', 'Ang Hayahay sang Cruz'],
+  ["the king's business", 'Ang Sugo sang Agalon Ko'],
+  ['the old rugged cross', 'Ang daan nga Cruz'],
+  ['there is power in the blood', 'May Gahum sa Dugo'],
+  ['there shall be showers of blessing', 'Ulan sang Bugay'],
+  ['to god be the glory', 'Sa Dios ang Himaya'],
+  ['trust and obey', 'Pagsalig, Pagtuman'],
+  ["we've a story to tell", 'May Isugid kaming Sugilanon'],
+  ['what a friend we have in jesus', 'Si Hesus ang aton Abyan'],
+  ['when the roll is called up yonder', 'Kon Lawagon na ang Ngalan'],
+  ['when we all get to heaven', 'Kon sa Langit na Kita'],
+  ['will there be any stars in my crown', 'May Bitoon bala sa Korona Nakon?'],
+  ['wonderful grace of jesus', 'Katingalahang Bugay'],
+  ['wonderful words of life', 'Polong sang Kabuhi'],
+];
+
+export function findHiligaynonTitle(title: string): string | undefined {
+  const lower = title.toLowerCase();
+  for (const [eng, hil] of HILIGAYNON_TITLE_MAP) {
+    if (lower.includes(eng)) return hil;
+  }
+  return undefined;
+}
+
 export function parseHymnFilename(filename: string): HymnFileInfo {
   const base = filename.replace(/\.txt$/i, '').trim();
   const match = base.match(/^(\d+)\s+(.+)$/);
   if (match) {
-    return { filename, number: match[1], title: match[2].trim() };
+    const title = match[2].trim();
+    const hiligaynonTitle = findHiligaynonTitle(title);
+    return { filename, number: match[1], title, ...(hiligaynonTitle ? { hiligaynonTitle } : {}) };
   }
-  return { filename, title: base };
+  const hiligaynonTitle = findHiligaynonTitle(base);
+  return { filename, title: base, ...(hiligaynonTitle ? { hiligaynonTitle } : {}) };
 }
 
 const REPEAT_MARKER_RE = /(?:^|\s)[\(\[]?\s*(?:(\d+)\s*[xX×]|[xX×]\s*(\d+))\s*[\)\]]?\s*$/;
@@ -56,6 +132,7 @@ export function parseHymnLines(
   let currentStanza: string[] = [];
   let stanzaRepeat = 1;
   let headerRepeat = 1;
+
   const flushStanza = () => {
     if (currentStanza.length > 0) {
       const count = Math.max(1, Math.min(10, Math.max(stanzaRepeat, headerRepeat)));
@@ -67,10 +144,15 @@ export function parseHymnLines(
       headerRepeat = 1;
     }
   };
+
   for (const rawLine of raw.split(/\r?\n/)) {
     let line = rawLine.trim();
-    if (!line) { flushStanza(); continue; }
+    if (!line) {
+      flushStanza();
+      continue;
+    }
     if (line.startsWith('#')) continue;
+
     let lineRepeat = 1;
     let hasRepeat = false;
     const match = line.match(REPEAT_MARKER_RE);
@@ -87,16 +169,25 @@ export function parseHymnLines(
         continue;
       }
     }
+
     if (filterMetadataLines) {
-      if (DIVIDER_RE.test(line)) { flushStanza(); continue; }
-      if (SLIDE_OR_VERSE_NUM_RE.test(line)) { flushStanza(); continue; }
+      if (DIVIDER_RE.test(line)) {
+        flushStanza();
+        continue;
+      }
+      if (SLIDE_OR_VERSE_NUM_RE.test(line)) {
+        flushStanza();
+        continue;
+      }
       if (SECTION_HEADER_RE.test(line) || METADATA_WORDS.has(line.toLowerCase())) {
-        if (currentStanza.length > 0) { flushStanza(); }
+        if (currentStanza.length > 0) flushStanza();
         if (hasRepeat) headerRepeat = Math.max(headerRepeat, lineRepeat);
         continue;
       }
     }
+
     currentStanza.push(line);
+
     if (hasRepeat && lineRepeat > 1) {
       if (repeatScope === 'line') {
         for (let i = 1; i < lineRepeat; i++) {
@@ -112,6 +203,7 @@ export function parseHymnLines(
       }
     }
   }
+
   flushStanza();
   return result;
 }

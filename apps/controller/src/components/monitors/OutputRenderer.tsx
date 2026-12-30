@@ -32,6 +32,7 @@ export const OutputRenderer: React.FC = () => {
     updatedAt: Date.now(),
   });
   const [hymnal, setHymnal] = useState<HymnalState | null>(null);
+  const [bible, setBible] = useState<any>(null);
 
   useEffect(() => {
     document.documentElement.classList.add('ogs-output-mode');
@@ -44,8 +45,12 @@ export const OutputRenderer: React.FC = () => {
     const handleHymnal = (next: HymnalState) => {
       setHymnal(next);
     };
+    const handleBible = (next: any) => {
+      setBible(next);
+    };
     socket.on('broadcast:sync', handleSync);
     socket.on('hymnal:sync', handleHymnal);
+    socket.on('bible:sync', handleBible);
     socket.on('connect', () => socket.emit('output:requestSync'));
     socket.emit('output:requestSync');
 
@@ -63,9 +68,17 @@ export const OutputRenderer: React.FC = () => {
       })
       .catch(() => {});
 
+    fetch('/api/bible/state')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setBible(data);
+      })
+      .catch(() => {});
+
     return () => {
       socket.off('broadcast:sync', handleSync);
       socket.off('hymnal:sync', handleHymnal);
+      socket.off('bible:sync', handleBible);
       document.documentElement.classList.remove('ogs-output-mode');
       document.body.classList.remove('ogs-output-mode');
     };
@@ -225,6 +238,85 @@ export const OutputRenderer: React.FC = () => {
                 }}
               >
                 {hymnal.activeText}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Live Bible Scripture Broadcast Overlay */}
+      {bible && (() => {
+        const showBible = Boolean(bible.displayEnabled && bible.activeText?.trim());
+        const st = bible.style ?? {};
+        const outlineW = st.outlineWidth ?? 3;
+        const outlineCol = st.outlineColor ?? '#000000';
+        const outlineShadow =
+          outlineW > 0
+            ? [
+                `-${outlineW}px -${outlineW}px 0 ${outlineCol}`,
+                `${outlineW}px -${outlineW}px 0 ${outlineCol}`,
+                `-${outlineW}px ${outlineW}px 0 ${outlineCol}`,
+                `${outlineW}px ${outlineW}px 0 ${outlineCol}`,
+                `0 -${outlineW}px 0 ${outlineCol}`,
+                `0 ${outlineW}px 0 ${outlineCol}`,
+                `-${outlineW}px 0 0 ${outlineCol}`,
+                `${outlineW}px 0 0 ${outlineCol}`,
+                '0 4px 12px rgba(0,0,0,0.88)',
+                '0 10px 28px rgba(0,0,0,0.55)',
+              ].join(', ')
+            : '0 4px 14px rgba(0,0,0,0.82), 0 12px 32px rgba(0,0,0,0.5)';
+        const baseBottom = st.bottomOffset ?? 68;
+        const effectiveBottom =
+          st.autoDodgeLowerThirds !== false && anyLowerThirdLive
+            ? Math.max(baseBottom, st.dodgeOffsetY ?? 220)
+            : baseBottom;
+        const liftY = -(effectiveBottom - baseBottom);
+
+        return (
+          <div
+            className="fixed inset-x-0 flex justify-center px-12"
+            style={{
+              bottom: `${baseBottom}px`,
+              opacity: showBible ? 1 : 0,
+              willChange: 'transform, opacity',
+              contain: 'layout style',
+              isolation: 'isolate',
+              transform: showBible
+                ? `translate3d(0, ${liftY}px, 0)`
+                : `translate3d(0, ${liftY + 22}px, 0)`,
+              transition:
+                'opacity 240ms cubic-bezier(0.16, 1, 0.3, 1), transform 340ms cubic-bezier(0.16, 1, 0.3, 1)',
+            }}
+          >
+            <div
+              className="text-center px-4 py-1"
+              style={{ width: `${Math.min(1880, Math.max(320, st.boxWidth ?? 1640))}px`, maxWidth: '94vw' }}
+            >
+              {st.showReference !== false && bible.activeReference && (
+                <div
+                  className="uppercase tracking-[0.2em] font-bold mb-1.5"
+                  style={{
+                    fontSize: `${Math.max(18, Math.round((st.fontSize ?? 44) * 0.45))}px`,
+                    color: st.accentColor ?? '#fbbf24',
+                    textShadow: outlineShadow,
+                  }}
+                >
+                  {bible.activeReference}
+                </div>
+              )}
+              <div
+                className="font-bold whitespace-pre-line leading-snug"
+                style={{
+                  fontSize: `${st.fontSize ?? 44}px`,
+                  fontWeight: st.fontWeight ?? 800,
+                  color: st.textColor ?? '#ffffff',
+                  fontFamily: st.fontFamily ?? 'Inter, system-ui, sans-serif',
+                  WebkitTextStroke: outlineW > 0 ? `${outlineW * 2}px ${outlineCol}` : undefined,
+                  paintOrder: 'stroke fill',
+                  textShadow: outlineShadow,
+                }}
+              >
+                {bible.activeText}
               </div>
             </div>
           </div>

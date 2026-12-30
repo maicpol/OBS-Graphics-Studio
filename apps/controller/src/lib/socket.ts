@@ -6,9 +6,11 @@ export function getStudioSocket(): Socket {
   if (!socketInstance) {
     socketInstance = io(window.location.origin, {
       reconnection: true,
-      reconnectionDelay: 800,
-      reconnectionDelayMax: 8000,
+      reconnectionDelay: 250,
+      reconnectionDelayMax: 2500,
+      timeout: 5000,
       transports: ['websocket', 'polling'],
+      upgrade: true,
     });
   }
   return socketInstance;

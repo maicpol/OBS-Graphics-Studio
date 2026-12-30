@@ -171,8 +171,15 @@ const upload = multer({
 });
 
 const server = http.createServer(app);
+server.on('connection', (sock) => {
+  sock.setNoDelay(true);
+});
 const io = new SocketIOServer(server, {
   cors: { origin: true, credentials: true },
+  perMessageDeflate: false,
+  httpCompression: false,
+  pingInterval: 10000,
+  pingTimeout: 5000,
 });
 
 function broadcastSync(msg: BroadcastSyncMessage): void {

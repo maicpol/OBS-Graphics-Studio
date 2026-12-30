@@ -106,15 +106,18 @@ export const OutputRenderer: React.FC = () => {
                 `0 ${outlineW}px 0 ${outlineCol}`,
                 `-${outlineW}px 0 0 ${outlineCol}`,
                 `${outlineW}px 0 0 ${outlineCol}`,
-                '0 3px 10px rgba(0,0,0,0.85)',
+                '0 4px 12px rgba(0,0,0,0.88)',
+                '0 10px 28px rgba(0,0,0,0.55)',
               ].join(', ')
-            : '0 3px 12px rgba(0,0,0,0.75)';
+            : '0 4px 14px rgba(0,0,0,0.82), 0 12px 32px rgba(0,0,0,0.5)';
 
         const autoDodge = hymnal.style.autoDodgeLowerThirds !== false;
+        const baseBottom = hymnal.style.bottomOffset;
         const effectiveBottom =
           autoDodge && anyLowerThirdLive
-            ? Math.max(hymnal.style.bottomOffset, hymnal.style.dodgeOffsetY ?? 220)
-            : hymnal.style.bottomOffset;
+            ? Math.max(baseBottom, hymnal.style.dodgeOffsetY ?? 220)
+            : baseBottom;
+        const liftY = -(effectiveBottom - baseBottom);
         const align = hymnal.style.align ?? 'center';
         const justifyClass =
           align === 'left' ? 'justify-start' : align === 'right' ? 'justify-end' : 'justify-center';
@@ -126,13 +129,16 @@ export const OutputRenderer: React.FC = () => {
           <div
             className={`fixed inset-x-0 flex ${justifyClass} px-12`}
             style={{
-              bottom: `${effectiveBottom}px`,
+              bottom: `${baseBottom}px`,
               opacity: showHymnal ? 1 : 0,
+              willChange: 'transform, opacity',
+              contain: 'layout style',
+              isolation: 'isolate',
               transform: showHymnal
-                ? `translate3d(${offsetX}px, 0, 0)`
-                : `translate3d(${offsetX}px, 24px, 0)`,
+                ? `translate3d(${offsetX}px, ${liftY}px, 0)`
+                : `translate3d(${offsetX}px, ${liftY + 22}px, 0)`,
               transition:
-                'bottom 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease-out, transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+                'opacity 240ms cubic-bezier(0.16, 1, 0.3, 1), transform 340ms cubic-bezier(0.16, 1, 0.3, 1)',
             }}
           >
             <div

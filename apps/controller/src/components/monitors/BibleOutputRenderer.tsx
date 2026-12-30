@@ -68,9 +68,14 @@ export const BibleOutputRenderer: React.FC = () => {
         ? '0 2px 14px rgba(0,0,0,0.65)'
         : '0 4px 14px rgba(0,0,0,0.85), 0 10px 28px rgba(0,0,0,0.55)';
 
-  const justifyClass = 'justify-center';
-  const textAlignClass = 'text-center';
-  const refAlignClass = 'text-center';
+  const align = st.align ?? 'center';
+  const justifyClass =
+    align === 'left' ? 'justify-start' : align === 'right' ? 'justify-end' : 'justify-center';
+  const textAlignClass =
+    align === 'left' ? 'text-left' : align === 'right' ? 'text-right' : 'text-center';
+  const refAlign = st.referenceAlign ?? align;
+  const refAlignClass =
+    refAlign === 'left' ? 'text-left' : refAlign === 'right' ? 'text-right' : 'text-center';
 
   const autoSize = st.autoSize !== false;
   const maxW = Math.min(1880, Math.max(260, st.boxWidth ?? 960));
@@ -113,7 +118,7 @@ export const BibleOutputRenderer: React.FC = () => {
         }}
       >
         <div
-          className={`relative inline-block ${textAlignClass}`}
+          className={`relative inline-flex flex-col justify-center ${textAlignClass}`}
           style={{
             width: autoSize ? 'fit-content' : `${maxW}px`,
             maxWidth: `${maxW}px`,

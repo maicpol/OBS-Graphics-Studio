@@ -489,9 +489,11 @@ export const BiblePanel: React.FC = () => {
           const feather = Math.max(0, Math.min(180, st.backgroundFeather ?? 56));
           const outlineW = st.outlineWidth ?? 0;
           const outlineCol = st.outlineColor ?? '#000000';
-          const justifyClass = 'justify-center';
-          const textAlignClass = 'text-center';
-          const refAlignClass = 'text-center';
+          const align = st.align ?? 'center';
+          const justifyClass = align === 'left' ? 'justify-start' : align === 'right' ? 'justify-end' : 'justify-center';
+          const textAlignClass = align === 'left' ? 'text-left' : align === 'right' ? 'text-right' : 'text-center';
+          const refAlign = st.referenceAlign ?? align;
+          const refAlignClass = refAlign === 'left' ? 'text-left' : refAlign === 'right' ? 'text-right' : 'text-center';
           const autoSize = st.autoSize !== false;
           const liveOffsetX = draftOffset?.x ?? st.horizontalOffset ?? 0;
           const liveBottom = draftOffset?.bottom ?? st.bottomOffset ?? 160;
@@ -560,7 +562,7 @@ export const BiblePanel: React.FC = () => {
                         });
                       }}
                       title="Drag to reposition · Drag right edge to resize width (appearance only)"
-                      className={`group relative inline-block ${textAlignClass} ${
+                      className={`group relative inline-flex flex-col justify-center ${textAlignClass} ${
                         dragInfo?.mode === 'move' ? 'cursor-grabbing' : 'cursor-grab'
                       } ring-2 ${
                         dragInfo ? 'ring-amber-400' : 'ring-transparent hover:ring-amber-400/70'
@@ -722,7 +724,22 @@ export const BiblePanel: React.FC = () => {
         <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 pt-1 border-t border-[#1f2b42]">
           Position
         </div>
-        <div className="text-[10px] text-slate-400">Text is locked centered (appearance &amp; position only).</div>
+        <div className="grid grid-cols-3 gap-1">
+          {(['left', 'center', 'right'] as const).map((al) => (
+            <button
+              key={al}
+              type="button"
+              onClick={() => sendControl('setStyle', { style: { align: al } })}
+              className={`py-1 rounded text-[10px] font-semibold border capitalize ${
+                (state.style.align ?? 'center') === al
+                  ? 'bg-blue-600 border-blue-400 text-white'
+                  : 'bg-[#161e2e] border-[#283652] text-slate-300'
+              }`}
+            >
+              {al}
+            </button>
+          ))}
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <label className="block">
             <div className="flex justify-between text-[10px] text-slate-400">
@@ -891,7 +908,25 @@ export const BiblePanel: React.FC = () => {
             </div>
             <input type="range" min={0} max={10} value={state.style.outlineWidth} onChange={(e) => sendControl('setStyle', { style: { outlineWidth: Number(e.target.value) } })} className="w-full accent-amber-500" />
           </label>
-
+          <div className="space-y-0.5">
+            <div className="text-[10px] text-slate-400">Ref Align</div>
+            <div className="grid grid-cols-3 gap-0.5">
+              {(['left', 'center', 'right'] as const).map((ra) => (
+                <button
+                  key={ra}
+                  type="button"
+                  onClick={() => sendControl('setStyle', { style: { referenceAlign: ra } })}
+                  className={`py-0.5 rounded text-[9px] font-bold border uppercase ${
+                    (state.style.referenceAlign ?? 'center') === ra
+                      ? 'bg-amber-600 border-amber-400 text-white'
+                      : 'bg-[#161e2e] border-[#283652] text-slate-400'
+                  }`}
+                >
+                  {ra[0]}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Background */}

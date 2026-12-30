@@ -38,16 +38,21 @@ export interface BibleStyle {
   backgroundGradientEnd?: string;
   backgroundGradientAngle?: number;
   backgroundOpacity?: number;
+  backgroundFeather?: number; // px soft edge feather / glow spread
   backgroundRadius?: number;
   backgroundPaddingX?: number;
   backgroundPaddingY?: number;
   backgroundBorderColor?: string;
   backgroundBorderWidth?: number;
   showAccentBar?: boolean;
+  showQuotes?: boolean; // wrap verse text in editorial quotation marks
+  referenceAlign?: 'left' | 'center' | 'right';
+  autoSize?: boolean; // adapt box width & height to text content
+  minHeight?: number; // optional manual minimum height when autoSize is off
   align?: 'left' | 'center' | 'right';
   horizontalOffset?: number;
   bottomOffset: number;
-  boxWidth: number;
+  boxWidth: number; // max wrap width (or fixed width when autoSize is off)
   showReference: boolean;
   showVersionBadge: boolean;
   autoDodgeLowerThirds: boolean;
@@ -72,38 +77,43 @@ export interface BibleState {
 }
 
 const DEFAULT_BIBLE_STYLE: BibleStyle = {
-  fontSize: 44,
-  fontWeight: 800,
+  fontSize: 46,
+  fontWeight: 500,
   fontStyle: 'normal',
   textTransform: 'none',
   letterSpacing: 0,
-  lineHeight: 1.3,
+  lineHeight: 1.32,
   textColor: '#ffffff',
-  accentColor: '#fbbf24',
+  accentColor: '#facc15',
   outlineColor: '#000000',
-  outlineWidth: 3,
-  showBackground: false,
+  outlineWidth: 0,
+  showBackground: true,
   backgroundFillType: 'solid',
-  backgroundColor: '#0f172a',
-  backgroundGradientEnd: '#1e3a8a',
+  backgroundColor: '#000000',
+  backgroundGradientEnd: '#0b1220',
   backgroundGradientAngle: 135,
-  backgroundOpacity: 0.78,
-  backgroundRadius: 16,
-  backgroundPaddingX: 38,
-  backgroundPaddingY: 22,
+  backgroundOpacity: 0.82,
+  backgroundFeather: 56,
+  backgroundRadius: 20,
+  backgroundPaddingX: 44,
+  backgroundPaddingY: 28,
   backgroundBorderColor: '#ffffff',
   backgroundBorderWidth: 0,
-  showAccentBar: true,
-  align: 'center',
+  showAccentBar: false,
+  showQuotes: true,
+  referenceAlign: 'right',
+  autoSize: true,
+  minHeight: 0,
+  align: 'left',
   horizontalOffset: 0,
-  bottomOffset: 68,
-  boxWidth: 1640,
+  bottomOffset: 160,
+  boxWidth: 960,
   showReference: true,
   showVersionBadge: true,
   autoDodgeLowerThirds: true,
   dodgeOffsetY: 220,
   separateOutputOnly: false,
-  fontFamily: 'Inter, system-ui, sans-serif',
+  fontFamily: '"Oswald", "Barlow Condensed", "Segoe UI", system-ui, sans-serif',
 };
 
 const VERSION_DEFS: Array<Omit<BibleVersionInfo, 'mode' | 'localFile'>> = [

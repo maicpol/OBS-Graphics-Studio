@@ -47,6 +47,11 @@ interface BibleState {
     backgroundGradientEnd?: string;
     backgroundGradientAngle?: number;
     backgroundOpacity?: number;
+    backgroundFeather?: number;
+    showQuotes?: boolean;
+    referenceAlign?: 'left' | 'center' | 'right';
+    autoSize?: boolean;
+    minHeight?: number;
     backgroundRadius?: number;
     backgroundPaddingX?: number;
     backgroundPaddingY?: number;
@@ -478,56 +483,149 @@ export const BiblePanel: React.FC = () => {
           </label>
         </div>
 
+        {/* Position */}
         <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 pt-1 border-t border-[#1f2b42]">
-          Typography &amp; Colors
+          Position
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          {(['left', 'center', 'right'] as const).map((al) => (
+            <button
+              key={al}
+              type="button"
+              onClick={() => sendControl('setStyle', { style: { align: al } })}
+              className={`py-1 rounded text-[10px] font-semibold border capitalize ${
+                (state.style.align ?? 'left') === al
+                  ? 'bg-blue-600 border-blue-400 text-white'
+                  : 'bg-[#161e2e] border-[#283652] text-slate-300'
+              }`}
+            >
+              {al}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block">
+            <div className="flex justify-between text-[10px] text-slate-400">
+              <span>X Offset</span><span className="font-mono text-white">{state.style.horizontalOffset ?? 0}px</span>
+            </div>
+            <input type="range" min={-700} max={700} step={10} value={state.style.horizontalOffset ?? 0} onChange={(e) => sendControl('setStyle', { style: { horizontalOffset: Number(e.target.value) } })} className="w-full accent-amber-500" />
+          </label>
+          <label className="block">
+            <div className="flex justify-between text-[10px] text-slate-400">
+              <span>Bottom Y</span><span className="font-mono text-white">{state.style.bottomOffset}px</span>
+            </div>
+            <input type="range" min={20} max={850} step={5} value={state.style.bottomOffset} onChange={(e) => sendControl('setStyle', { style: { bottomOffset: Number(e.target.value) } })} className="w-full accent-amber-500" />
+          </label>
+        </div>
+
+        {/* Dimension */}
+        <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 pt-1 border-t border-[#1f2b42]">
+          Dimension
+        </div>
+        <label className="flex items-center gap-2 cursor-pointer text-[11px] text-slate-200">
+          <input
+            type="checkbox"
+            checked={state.style.autoSize !== false}
+            onChange={(e) => sendControl('setStyle', { style: { autoSize: e.target.checked } })}
+            className="accent-emerald-500"
+          />
+          Auto-adapt to text width &amp; height
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block">
+            <div className="flex justify-between text-[10px] text-slate-400">
+              <span>{state.style.autoSize !== false ? 'Max Width' : 'Width'}</span>
+              <span className="font-mono text-white">{state.style.boxWidth}px</span>
+            </div>
+            <input type="range" min={260} max={1880} step={20} value={state.style.boxWidth} onChange={(e) => sendControl('setStyle', { style: { boxWidth: Number(e.target.value) } })} className="w-full accent-amber-500" />
+          </label>
+          <label className={`block ${state.style.autoSize !== false ? 'opacity-40' : ''}`}>
+            <div className="flex justify-between text-[10px] text-slate-400">
+              <span>Min Height</span><span className="font-mono text-white">{state.style.minHeight ?? 0}px</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={600}
+              step={10}
+              disabled={state.style.autoSize !== false}
+              value={state.style.minHeight ?? 0}
+              onChange={(e) => sendControl('setStyle', { style: { minHeight: Number(e.target.value) } })}
+              className="w-full accent-amber-500"
+            />
+          </label>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block">
+            <div className="flex justify-between text-[10px] text-slate-400">
+              <span>Padding X</span><span className="font-mono text-white">{state.style.backgroundPaddingX ?? 44}px</span>
+            </div>
+            <input type="range" min={0} max={140} step={2} value={state.style.backgroundPaddingX ?? 44} onChange={(e) => sendControl('setStyle', { style: { backgroundPaddingX: Number(e.target.value) } })} className="w-full accent-amber-500" />
+          </label>
+          <label className="block">
+            <div className="flex justify-between text-[10px] text-slate-400">
+              <span>Padding Y</span><span className="font-mono text-white">{state.style.backgroundPaddingY ?? 28}px</span>
+            </div>
+            <input type="range" min={0} max={100} step={2} value={state.style.backgroundPaddingY ?? 28} onChange={(e) => sendControl('setStyle', { style: { backgroundPaddingY: Number(e.target.value) } })} className="w-full accent-amber-500" />
+          </label>
+        </div>
+
+        {/* Font */}
+        <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 pt-1 border-t border-[#1f2b42]">
+          Font &amp; Quote Style
         </div>
         <select
           value={state.style.fontFamily}
           onChange={(e) => sendControl('setStyle', { style: { fontFamily: e.target.value } })}
           className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-[11px] text-white"
         >
+          <option value='"Oswald", "Barlow Condensed", "Segoe UI", system-ui, sans-serif'>Condensed Cinema Quote</option>
           {BROADCAST_FONTS.map((f) => (
             <option key={f.value} value={f.value}>{f.label}</option>
           ))}
         </select>
-
-        <div className="grid grid-cols-2 gap-1.5">
+        <input
+          value={state.style.fontFamily}
+          onChange={(e) => sendControl('setStyle', { style: { fontFamily: e.target.value } })}
+          placeholder="Custom Windows font..."
+          className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-[10px] text-white"
+        />
+        <div className="grid grid-cols-3 gap-1.5">
           <select
-            value={state.style.fontWeight ?? 800}
+            value={state.style.fontWeight ?? 500}
             onChange={(e) => sendControl('setStyle', { style: { fontWeight: Number(e.target.value) } })}
-            className="bg-[#161e2e] border border-[#283652] rounded px-1.5 py-1 text-[10px] text-white"
+            className="bg-[#161e2e] border border-[#283652] rounded px-1 py-1 text-[10px] text-white"
           >
-            {[400, 500, 600, 700, 800, 900].map((w) => (
-              <option key={w} value={w}>Weight {w}</option>
+            {[300, 400, 500, 600, 700, 800, 900].map((w) => (
+              <option key={w} value={w}>W{w}</option>
             ))}
           </select>
           <select
             value={state.style.textTransform ?? 'none'}
             onChange={(e) => sendControl('setStyle', { style: { textTransform: e.target.value } })}
-            className="bg-[#161e2e] border border-[#283652] rounded px-1.5 py-1 text-[10px] text-white"
+            className="bg-[#161e2e] border border-[#283652] rounded px-1 py-1 text-[10px] text-white"
           >
-            <option value="none">Normal Case</option>
-            <option value="uppercase">UPPERCASE</option>
-            <option value="capitalize">Title Case</option>
-            <option value="lowercase">lowercase</option>
+            <option value="none">Normal</option>
+            <option value="uppercase">UPPER</option>
+            <option value="capitalize">Title</option>
+            <option value="lowercase">lower</option>
           </select>
+          <button
+            type="button"
+            onClick={() =>
+              sendControl('setStyle', {
+                style: { fontStyle: state.style.fontStyle === 'italic' ? 'normal' : 'italic' },
+              })
+            }
+            className={`py-1 rounded text-[10px] font-semibold italic border ${
+              state.style.fontStyle === 'italic'
+                ? 'bg-blue-600 border-blue-400 text-white'
+                : 'bg-[#161e2e] border-[#283652] text-slate-300'
+            }`}
+          >
+            Italic
+          </button>
         </div>
-
-        <div className="grid grid-cols-3 gap-1.5 text-[10px] text-slate-400">
-          <label className="flex flex-col gap-0.5">
-            Text
-            <input type="color" value={state.style.textColor} onChange={(e) => sendControl('setStyle', { style: { textColor: e.target.value } })} className="w-full h-6 rounded bg-transparent border border-[#283652]" />
-          </label>
-          <label className="flex flex-col gap-0.5">
-            Ref/Accent
-            <input type="color" value={state.style.accentColor} onChange={(e) => sendControl('setStyle', { style: { accentColor: e.target.value } })} className="w-full h-6 rounded bg-transparent border border-[#283652]" />
-          </label>
-          <label className="flex flex-col gap-0.5">
-            Outline
-            <input type="color" value={state.style.outlineColor} onChange={(e) => sendControl('setStyle', { style: { outlineColor: e.target.value } })} className="w-full h-6 rounded bg-transparent border border-[#283652]" />
-          </label>
-        </div>
-
         <div className="grid grid-cols-2 gap-2">
           <label className="block">
             <div className="flex justify-between text-[10px] text-slate-400">
@@ -537,110 +635,106 @@ export const BiblePanel: React.FC = () => {
           </label>
           <label className="block">
             <div className="flex justify-between text-[10px] text-slate-400">
+              <span>Line H</span><span className="font-mono text-white">{(state.style.lineHeight ?? 1.32).toFixed(2)}</span>
+            </div>
+            <input type="range" min={1.0} max={2.0} step={0.04} value={state.style.lineHeight ?? 1.32} onChange={(e) => sendControl('setStyle', { style: { lineHeight: Number(e.target.value) } })} className="w-full accent-amber-500" />
+          </label>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 text-[10px] text-slate-400">
+          <label className="flex flex-col gap-0.5">
+            Text
+            <input type="color" value={state.style.textColor} onChange={(e) => sendControl('setStyle', { style: { textColor: e.target.value } })} className="w-full h-6 rounded border border-[#283652]" />
+          </label>
+          <label className="flex flex-col gap-0.5">
+            Ref/Gold
+            <input type="color" value={state.style.accentColor} onChange={(e) => sendControl('setStyle', { style: { accentColor: e.target.value } })} className="w-full h-6 rounded border border-[#283652]" />
+          </label>
+          <label className="flex flex-col gap-0.5">
+            Outline ({state.style.outlineWidth}px)
+            <input type="color" value={state.style.outlineColor} onChange={(e) => sendControl('setStyle', { style: { outlineColor: e.target.value } })} className="w-full h-6 rounded border border-[#283652]" />
+          </label>
+        </div>
+        <div className="flex items-center justify-between gap-2 text-[10px]">
+          <label className="flex items-center gap-1.5 cursor-pointer text-slate-300">
+            <input type="checkbox" checked={state.style.showQuotes !== false} onChange={(e) => sendControl('setStyle', { style: { showQuotes: e.target.checked } })} className="accent-amber-500" />
+            Quotation marks “…”
+          </label>
+          <label className="flex items-center gap-1.5 cursor-pointer text-slate-300">
+            <input type="checkbox" checked={state.style.showReference} onChange={(e) => sendControl('setStyle', { style: { showReference: e.target.checked } })} className="accent-amber-500" />
+            Reference
+          </label>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block">
+            <div className="flex justify-between text-[10px] text-slate-400">
               <span>Outline</span><span className="font-mono text-white">{state.style.outlineWidth}px</span>
             </div>
             <input type="range" min={0} max={10} value={state.style.outlineWidth} onChange={(e) => sendControl('setStyle', { style: { outlineWidth: Number(e.target.value) } })} className="w-full accent-amber-500" />
           </label>
-        </div>
-
-        <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 pt-1 border-t border-[#1f2b42]">
-          Position &amp; Size
-        </div>
-        <div className="grid grid-cols-3 gap-1">
-          {(['left', 'center', 'right'] as const).map((al) => (
-            <button
-              key={al}
-              type="button"
-              onClick={() => sendControl('setStyle', { style: { align: al } })}
-              className={`py-1 rounded text-[10px] font-semibold border capitalize ${
-                (state.style.align ?? 'center') === al
-                  ? 'bg-blue-600 border-blue-400 text-white'
-                  : 'bg-[#161e2e] border-[#283652] text-slate-300'
-              }`}
-            >
-              {al}
-            </button>
-          ))}
-        </div>
-        <label className="block">
-          <div className="flex justify-between text-[10px] text-slate-400">
-            <span>Bottom Offset</span><span className="font-mono text-white">{state.style.bottomOffset}px</span>
+          <div className="space-y-0.5">
+            <div className="text-[10px] text-slate-400">Ref Align</div>
+            <div className="grid grid-cols-3 gap-0.5">
+              {(['left', 'center', 'right'] as const).map((ra) => (
+                <button
+                  key={ra}
+                  type="button"
+                  onClick={() => sendControl('setStyle', { style: { referenceAlign: ra } })}
+                  className={`py-0.5 rounded text-[9px] font-bold border uppercase ${
+                    (state.style.referenceAlign ?? 'right') === ra
+                      ? 'bg-amber-600 border-amber-400 text-white'
+                      : 'bg-[#161e2e] border-[#283652] text-slate-400'
+                  }`}
+                >
+                  {ra[0]}
+                </button>
+              ))}
+            </div>
           </div>
-          <input type="range" min={20} max={800} value={state.style.bottomOffset} onChange={(e) => sendControl('setStyle', { style: { bottomOffset: Number(e.target.value) } })} className="w-full accent-amber-500" />
-        </label>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="block">
-            <div className="flex justify-between text-[10px] text-slate-400">
-              <span>Width</span><span className="font-mono text-white">{state.style.boxWidth}px</span>
-            </div>
-            <input type="range" min={320} max={1880} step={20} value={state.style.boxWidth} onChange={(e) => sendControl('setStyle', { style: { boxWidth: Number(e.target.value) } })} className="w-full accent-amber-500" />
-          </label>
-          <label className="block">
-            <div className="flex justify-between text-[10px] text-slate-400">
-              <span>X Offset</span><span className="font-mono text-white">{state.style.horizontalOffset ?? 0}px</span>
-            </div>
-            <input type="range" min={-500} max={500} step={10} value={state.style.horizontalOffset ?? 0} onChange={(e) => sendControl('setStyle', { style: { horizontalOffset: Number(e.target.value) } })} className="w-full accent-amber-500" />
-          </label>
         </div>
 
+        {/* Background */}
         <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 pt-1 border-t border-[#1f2b42]">
-          Background Box
+          Background &amp; Feather
         </div>
-        <label className="flex items-center gap-2 cursor-pointer text-slate-300 text-[11px]">
-          <input type="checkbox" checked={Boolean(state.style.showBackground)} onChange={(e) => sendControl('setStyle', { style: { showBackground: e.target.checked } })} className="accent-amber-500" />
-          Show Background Card
+        <label className="flex items-center gap-2 cursor-pointer text-slate-200 text-[11px]">
+          <input type="checkbox" checked={state.style.showBackground !== false} onChange={(e) => sendControl('setStyle', { style: { showBackground: e.target.checked } })} className="accent-amber-500" />
+          Show Background Scrim
         </label>
-        {state.style.showBackground && (
-          <div className="space-y-1.5 pl-1">
-            <div className="grid grid-cols-2 gap-1.5">
-              <select value={state.style.backgroundFillType ?? 'solid'} onChange={(e) => sendControl('setStyle', { style: { backgroundFillType: e.target.value } })} className="bg-[#161e2e] border border-[#283652] rounded px-1.5 py-1 text-[10px] text-white">
-                <option value="solid">Solid Fill</option>
-                <option value="gradient">Gradient Fill</option>
-              </select>
-              <label className="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer">
-                <input type="checkbox" checked={state.style.showAccentBar !== false} onChange={(e) => sendControl('setStyle', { style: { showAccentBar: e.target.checked } })} className="accent-amber-500" />
-                Accent Bar
-              </label>
-            </div>
+        {state.style.showBackground !== false && (
+          <div className="space-y-2 pl-0.5">
             <div className="grid grid-cols-2 gap-1.5 text-[10px] text-slate-400">
               <label className="flex flex-col gap-0.5">
                 BG Color
-                <input type="color" value={state.style.backgroundColor ?? '#0f172a'} onChange={(e) => sendControl('setStyle', { style: { backgroundColor: e.target.value } })} className="w-full h-6 rounded border border-[#283652]" />
+                <input type="color" value={state.style.backgroundColor ?? '#000000'} onChange={(e) => sendControl('setStyle', { style: { backgroundColor: e.target.value } })} className="w-full h-6 rounded border border-[#283652]" />
               </label>
-              {state.style.backgroundFillType === 'gradient' && (
-                <label className="flex flex-col gap-0.5">
-                  Gradient End
-                  <input type="color" value={state.style.backgroundGradientEnd ?? '#1e3a8a'} onChange={(e) => sendControl('setStyle', { style: { backgroundGradientEnd: e.target.value } })} className="w-full h-6 rounded border border-[#283652]" />
-                </label>
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="block">
-                <div className="flex justify-between text-[10px] text-slate-400">
-                  <span>Opacity</span><span className="font-mono text-white">{Math.round((state.style.backgroundOpacity ?? 0.78) * 100)}%</span>
-                </div>
-                <input type="range" min={0} max={1} step={0.02} value={state.style.backgroundOpacity ?? 0.78} onChange={(e) => sendControl('setStyle', { style: { backgroundOpacity: Number(e.target.value) } })} className="w-full accent-amber-500" />
-              </label>
-              <label className="block">
-                <div className="flex justify-between text-[10px] text-slate-400">
-                  <span>Radius</span><span className="font-mono text-white">{state.style.backgroundRadius ?? 16}px</span>
-                </div>
-                <input type="range" min={0} max={48} value={state.style.backgroundRadius ?? 16} onChange={(e) => sendControl('setStyle', { style: { backgroundRadius: Number(e.target.value) } })} className="w-full accent-amber-500" />
+              <label className="flex flex-col gap-0.5">
+                Fill Mode
+                <select value={state.style.backgroundFillType ?? 'solid'} onChange={(e) => sendControl('setStyle', { style: { backgroundFillType: e.target.value } })} className="h-6 bg-[#161e2e] border border-[#283652] rounded px-1.5 text-[10px] text-white">
+                  <option value="solid">Solid</option>
+                  <option value="gradient">Gradient</option>
+                </select>
               </label>
             </div>
+            <label className="block">
+              <div className="flex justify-between text-[10px] text-slate-400">
+                <span>Opacity</span><span className="font-mono text-white">{Math.round((state.style.backgroundOpacity ?? 0.82) * 100)}%</span>
+              </div>
+              <input type="range" min={0} max={1} step={0.02} value={state.style.backgroundOpacity ?? 0.82} onChange={(e) => sendControl('setStyle', { style: { backgroundOpacity: Number(e.target.value) } })} className="w-full accent-amber-500" />
+            </label>
+            <label className="block">
+              <div className="flex justify-between text-[10px] text-slate-400">
+                <span>Feather (Soft Edge)</span><span className="font-mono text-white">{state.style.backgroundFeather ?? 56}px</span>
+              </div>
+              <input type="range" min={0} max={180} step={2} value={state.style.backgroundFeather ?? 56} onChange={(e) => sendControl('setStyle', { style: { backgroundFeather: Number(e.target.value) } })} className="w-full accent-amber-500" />
+            </label>
+            <label className="block">
+              <div className="flex justify-between text-[10px] text-slate-400">
+                <span>Corner Radius</span><span className="font-mono text-white">{state.style.backgroundRadius ?? 20}px</span>
+              </div>
+              <input type="range" min={0} max={80} value={state.style.backgroundRadius ?? 20} onChange={(e) => sendControl('setStyle', { style: { backgroundRadius: Number(e.target.value) } })} className="w-full accent-amber-500" />
+            </label>
           </div>
         )}
-
-        <div className="space-y-1 pt-1 border-t border-[#1f2b42] text-[11px]">
-          <label className="flex items-center gap-2 cursor-pointer text-slate-300">
-            <input type="checkbox" checked={state.style.showReference} onChange={(e) => sendControl('setStyle', { style: { showReference: e.target.checked } })} className="accent-amber-500" />
-            Show Verse Reference
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer text-slate-300">
-            <input type="checkbox" checked={state.style.autoDodgeLowerThirds} onChange={(e) => sendControl('setStyle', { style: { autoDodgeLowerThirds: e.target.checked } })} className="accent-amber-500" />
-            Auto-dodge lower thirds (on /output)
-          </label>
-        </div>
       </div>
     </div>
   );

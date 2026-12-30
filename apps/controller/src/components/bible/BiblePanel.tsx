@@ -27,6 +27,7 @@ interface BibleState {
   reference: string;
   verses: BibleVerse[];
   currentVerseIndex: number;
+  selectedIndices?: number[];
   versesToDisplay?: number;
   history?: Array<{ reference: string; version: string; timestamp: number }>;
   displayEnabled: boolean;
@@ -478,6 +479,16 @@ export const BiblePanel: React.FC = () => {
                   </button>
                 ))}
               </div>
+              {(state.selectedIndices?.length ?? 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => sendControl('clearSelection')}
+                  className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[9px] font-bold hover:bg-amber-500/30"
+                  title="Clear custom multi-verse selection"
+                >
+                  {state.selectedIndices!.length} picked · Clear
+                </button>
+              )}
             </div>
             <div className="text-[10px] text-slate-400">
               {state.version === 'HLGN' ? 'Hiligaynon (Ang Pulong Sang Dios)' : state.version}
@@ -519,15 +530,20 @@ export const BiblePanel: React.FC = () => {
         {(() => {
           const st = state.style;
           const vCount = Math.max(1, Math.min(10, state.versesToDisplay ?? 1));
-          const pSlice = state.verses.slice(state.currentVerseIndex, state.currentVerseIndex + vCount);
+          const customSel = (state.selectedIndices ?? []).filter((i) => i >= 0 && i < state.verses.length).sort((a, b) => a - b);
+          const pSlice =
+            customSel.length > 0
+              ? customSel.map((i) => state.verses[i])
+              : state.verses.slice(state.currentVerseIndex, state.currentVerseIndex + vCount);
           const previewVerse = pSlice[0] ?? state.verses[0];
           const previewText =
             pSlice.length > 1
               ? pSlice.map((v) => `${v.verse} ${v.text}`).join('\n')
               : (previewVerse?.text ?? 'Search a reference (e.g. John 3:16 or Psalm 23) to load the whole chapter.');
-          const previewRef =
-            pSlice.length > 1
-              ? `${pSlice[0].book} ${pSlice[0].chapter}:${pSlice[0].verse}-${pSlice[pSlice.length - 1].verse} (${state.version})`
+          const previewRef = state.activeReference && state.displayEnabled
+            ? state.activeReference
+            : pSlice.length > 1
+              ? `${pSlice[0].book} ${pSlice[0].chapter}:${pSlice.map((v) => v.verse).join(', ')} (${state.version})`
               : previewVerse
                 ? `${previewVerse.reference} (${state.version})`
                 : `(${state.version})`;
@@ -711,21 +727,41 @@ export const BiblePanel: React.FC = () => {
           ) : (
             state.verses.map((v, idx) => {
               const vCount = Math.max(1, Math.min(10, state.versesToDisplay ?? 1));
-              const active = idx >= state.currentVerseIndex && idx < state.currentVerseIndex + vCount && state.displayEnabled;
+              const customSel = state.selectedIndices ?? [];
+              const active =
+                state.displayEnabled &&
+                (customSel.length > 0
+                  ? customSel.includes(idx)
+                  : idx >= state.currentVerseIndex && idx < state.currentVerseIndex + vCount);
               return (
-                <button
+                <div
                   key={`${v.reference}-${idx}`}
-                  type="button"
-                  onClick={() => sendControl('setVerse', { index: idx })}
-                  className={`w-full text-left p-2.5 rounded-lg border transition-colors ${
+                  onClick={(e) => {
+                    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+                      sendControl('toggleVerseSelect', { index: idx });
+                    } else {
+                      sendControl('setVerse', { index: idx });
+                    }
+                  }}
+                  className={`w-full text-left p-2.5 rounded-lg border transition-colors flex items-start gap-2.5 cursor-pointer ${
                     active
                       ? 'bg-amber-500/20 border-amber-400 text-white'
                       : 'bg-[#161e2e] border-[#283652] text-slate-200 hover:bg-[#1e293d]'
                   }`}
                 >
-                  <div className="text-[10px] font-bold text-amber-400 mb-0.5">{v.reference}</div>
-                  <div className="text-[12px] leading-snug">{v.text}</div>
-                </button>
+                  <input
+                    type="checkbox"
+                    checked={active}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={() => sendControl('toggleVerseSelect', { index: idx })}
+                    title="Check to display multiple verses simultaneously"
+                    className="mt-1 accent-amber-500 w-3.5 h-3.5 shrink-0 cursor-pointer"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[10px] font-bold text-amber-400 mb-0.5">{v.reference}</div>
+                    <div className="text-[12px] leading-snug">{v.text}</div>
+                  </div>
+                </div>
               );
             })
           )}

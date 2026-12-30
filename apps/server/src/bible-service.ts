@@ -67,6 +67,7 @@ export interface BibleState {
   reference: string;
   verses: BibleVerse[];
   currentVerseIndex: number;
+  selectedIndices: number[];
   versesToDisplay: number;
   history: Array<{ reference: string; version: BibleVersionId; timestamp: number }>;
   displayEnabled: boolean;
@@ -427,6 +428,32 @@ function matchStarterVerses(version: BibleVersionId, query: string): BibleVerse[
   return list.filter((v) => v.text.toLowerCase().includes(q));
 }
 
+function formatVerseRefList(slice: BibleVerse[], version: BibleVersionId): string {
+  if (slice.length === 0) return '';
+  if (slice.length === 1) return `${slice[0].reference} (${version})`;
+  const first = slice[0];
+  const allSameChapter = slice.every((v) => v.book === first.book && v.chapter === first.chapter);
+  if (!allSameChapter) {
+    return `${slice.map((v) => v.reference).join(', ')} (${version})`;
+  }
+  // Compress consecutive verse numbers into ranges (e.g. 16, 17, 18, 21 -> 16-18, 21)
+  const nums = slice.map((v) => v.verse);
+  const parts: string[] = [];
+  let start = nums[0];
+  let end = nums[0];
+  for (let i = 1; i < nums.length; i++) {
+    if (nums[i] === end + 1) {
+      end = nums[i];
+    } else {
+      parts.push(start === end ? `${start}` : `${start}-${end}`);
+      start = nums[i];
+      end = nums[i];
+    }
+  }
+  parts.push(start === end ? `${start}` : `${start}-${end}`);
+  return `${first.book} ${first.chapter}:${parts.join(', ')} (${version})`;
+}
+
 export class BibleService {
   private state: BibleState;
   private onChange: (state: BibleState) => void;
@@ -450,6 +477,7 @@ export class BibleService {
       reference: starter[0]?.reference ?? 'John 3:16',
       verses: [],
       currentVerseIndex: 0,
+      selectedIndices: [],
       versesToDisplay: Math.max(1, Math.min(10, Number(initial?.versesToDisplay ?? 1))),
       history: [],
       displayEnabled: false,
@@ -615,6 +643,7 @@ export class BibleService {
       reference: query,
       verses: found,
       currentVerseIndex: targetIdx,
+      selectedIndices: [],
       availableVersions: available,
       lastError: found.length > 0 ? undefined : lastError,
       updatedAt: Date.now(),
@@ -630,7 +659,14 @@ export class BibleService {
     const total = this.state.verses.length;
     const start = Math.max(0, Math.min(Math.max(0, total - 1), this.state.currentVerseIndex));
     const count = Math.max(1, Math.min(10, this.state.versesToDisplay ?? 1));
-    const slice = this.state.verses.slice(start, start + count);
+    const validSelected = (this.state.selectedIndices ?? [])
+      .filter((i) => i >= 0 && i < total)
+      .sort((a, b) => a - b);
+    const slice =
+      validSelected.length > 0
+        ? validSelected.map((i) => this.state.verses[i])
+        : this.state.verses.slice(start, start + count);
+
     if (!this.state.displayEnabled || slice.length === 0) {
       this.state = {
         ...this.state,
@@ -641,23 +677,17 @@ export class BibleService {
     } else if (slice.length === 1) {
       this.state = {
         ...this.state,
-        currentVerseIndex: start,
+        currentVerseIndex: validSelected.length > 0 ? validSelected[0] : start,
         activeText: slice[0].text,
         activeReference: `${slice[0].reference} (${this.state.version})`,
         updatedAt: Date.now(),
       };
     } else {
-      const first = slice[0];
-      const last = slice[slice.length - 1];
-      const sameChapter = first.book === last.book && first.chapter === last.chapter;
-      const refLabel = sameChapter
-        ? `${first.book} ${first.chapter}:${first.verse}-${last.verse} (${this.state.version})`
-        : `${first.reference} - ${last.reference} (${this.state.version})`;
       this.state = {
         ...this.state,
-        currentVerseIndex: start,
+        currentVerseIndex: validSelected.length > 0 ? validSelected[0] : start,
         activeText: slice.map((v) => `${v.verse} ${v.text}`).join('\n'),
-        activeReference: refLabel,
+        activeReference: formatVerseRefList(slice, this.state.version),
         updatedAt: Date.now(),
       };
     }
@@ -680,13 +710,44 @@ export class BibleService {
         break;
       case 'setVersesToDisplay': {
         const count = Math.max(1, Math.min(10, Number(payload.count ?? 1)));
-        this.state = { ...this.state, versesToDisplay: count };
+        this.state = { ...this.state, versesToDisplay: count, selectedIndices: [] };
+        this.recomputeActiveText(true);
+        break;
+      }
+      case 'toggleVerseSelect': {
+        const idx = Math.max(0, Math.min(Math.max(0, this.state.verses.length - 1), Number(payload.index ?? 0)));
+        const current =
+          this.state.selectedIndices && this.state.selectedIndices.length > 0
+            ? [...this.state.selectedIndices]
+            : this.state.displayEnabled
+              ? Array.from(
+                  { length: Math.max(1, Math.min(10, this.state.versesToDisplay ?? 1)) },
+                  (_, k) => this.state.currentVerseIndex + k
+                ).filter((i) => i < this.state.verses.length)
+              : [];
+        const exists = current.includes(idx);
+        const nextSel = exists
+          ? current.filter((i) => i !== idx)
+          : [...current, idx].sort((a, b) => a - b);
+        this.state = {
+          ...this.state,
+          selectedIndices: nextSel,
+          currentVerseIndex: nextSel.length > 0 ? nextSel[0] : idx,
+          displayEnabled: nextSel.length > 0,
+        };
+        const picked = this.state.verses[idx];
+        if (picked && !exists) this.pushHistory(picked.reference, this.state.version);
+        this.recomputeActiveText(true);
+        break;
+      }
+      case 'clearSelection': {
+        this.state = { ...this.state, selectedIndices: [] };
         this.recomputeActiveText(true);
         break;
       }
       case 'setVerse': {
         const idx = Math.max(0, Math.min(Math.max(0, this.state.verses.length - 1), Number(payload.index ?? 0)));
-        this.state = { ...this.state, currentVerseIndex: idx, displayEnabled: true };
+        this.state = { ...this.state, currentVerseIndex: idx, selectedIndices: [], displayEnabled: true };
         const picked = this.state.verses[idx];
         if (picked) this.pushHistory(picked.reference, this.state.version);
         this.recomputeActiveText(true);
@@ -699,7 +760,7 @@ export class BibleService {
         if (nextIdx >= this.state.verses.length) {
           this.state = { ...this.state, displayEnabled: false };
         } else {
-          this.state = { ...this.state, currentVerseIndex: nextIdx, displayEnabled: true };
+          this.state = { ...this.state, currentVerseIndex: nextIdx, selectedIndices: [], displayEnabled: true };
         }
         this.recomputeActiveText(true);
         break;
@@ -708,6 +769,7 @@ export class BibleService {
         if (this.state.verses.length === 0) break;
         this.state = {
           ...this.state,
+          selectedIndices: [],
           currentVerseIndex: Math.max(0, this.state.currentVerseIndex - Math.max(1, Math.min(10, this.state.versesToDisplay ?? 1))),
           displayEnabled: true,
         };

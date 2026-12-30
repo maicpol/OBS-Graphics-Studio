@@ -56,4 +56,21 @@ describe('BibleService & Hiligaynon Counterparts', () => {
       expect(svc.getState().activeReference).toMatch(/Psalms? 23:1-2 \(KJV\)/);
     }
   });
+
+  it('allows freely selecting arbitrary non-contiguous verses simultaneously', async () => {
+    const svc = new BibleService(() => {});
+    await svc.lookup('Psalm 23', 'KJV');
+    if (svc.getState().verses.length >= 4) {
+      svc.control('toggleVerseSelect', { index: 0 });
+      svc.control('toggleVerseSelect', { index: 2 });
+      svc.control('toggleVerseSelect', { index: 3 });
+      expect(svc.getState().selectedIndices).toEqual([0, 2, 3]);
+      expect(svc.getState().activeReference).toMatch(/Psalms? 23:1, 3-4 \(KJV\)/);
+      svc.control('toggleVerseSelect', { index: 2 });
+      expect(svc.getState().selectedIndices).toEqual([0, 3]);
+      expect(svc.getState().activeReference).toMatch(/Psalms? 23:1, 4 \(KJV\)/);
+      svc.control('clearSelection');
+      expect(svc.getState().selectedIndices).toEqual([]);
+    }
+  });
 });

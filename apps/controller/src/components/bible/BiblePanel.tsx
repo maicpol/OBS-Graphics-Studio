@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, Eye, EyeOff, FolderOpen, Search } from 'lucide-react';
+import { BookOpen, Check, ChevronLeft, ChevronRight, Copy, Eye, EyeOff, FolderOpen, Search } from 'lucide-react';
+import { BROADCAST_FONTS } from '../../lib/fonts';
 import { getStudioSocket } from '../../lib/socket';
 
 interface BibleVersionInfo {
@@ -32,16 +33,35 @@ interface BibleState {
   style: {
     fontSize: number;
     fontWeight: number;
+    fontStyle?: 'normal' | 'italic';
+    textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+    letterSpacing?: number;
+    lineHeight?: number;
     textColor: string;
     accentColor: string;
     outlineColor: string;
     outlineWidth: number;
+    showBackground?: boolean;
+    backgroundFillType?: 'solid' | 'gradient';
+    backgroundColor?: string;
+    backgroundGradientEnd?: string;
+    backgroundGradientAngle?: number;
+    backgroundOpacity?: number;
+    backgroundRadius?: number;
+    backgroundPaddingX?: number;
+    backgroundPaddingY?: number;
+    backgroundBorderColor?: string;
+    backgroundBorderWidth?: number;
+    showAccentBar?: boolean;
+    align?: 'left' | 'center' | 'right';
+    horizontalOffset?: number;
     bottomOffset: number;
     boxWidth: number;
     showReference: boolean;
     showVersionBadge: boolean;
     autoDodgeLowerThirds: boolean;
     dodgeOffsetY: number;
+    separateOutputOnly?: boolean;
     fontFamily: string;
   };
   availableVersions: BibleVersionInfo[];
@@ -90,6 +110,7 @@ export const BiblePanel: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [highlightIdx, setHighlightIdx] = useState(0);
+  const [copiedUrl, setCopiedUrl] = useState(false);
 
   useEffect(() => {
     const socket = getStudioSocket();
@@ -421,97 +442,204 @@ export const BiblePanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Column 3: OBS Overlay Style */}
-      <div className="lg:col-span-3 bg-[#101622] border border-[#1f2b42] rounded-xl p-3 space-y-3 overflow-y-auto">
+      {/* Column 3: Dedicated OBS Output & Full Customization */}
+      <div className="lg:col-span-3 bg-[#101622] border border-[#1f2b42] rounded-xl p-3 space-y-2.5 overflow-y-auto">
         <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
-          OBS Scripture Style
+          Separate OBS Output URL
         </div>
-
-        <div className="space-y-2">
-          <label className="block">
-            <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
-              <span>Font Size</span>
-              <span className="font-mono text-white">{state.style.fontSize}px</span>
-            </div>
+        <div className="bg-[#0d1320] border border-[#283652] rounded-lg p-2 space-y-1.5">
+          <div className="flex items-center gap-1.5">
             <input
-              type="range"
-              min={24}
-              max={84}
-              value={state.style.fontSize}
-              onChange={(e) => sendControl('setStyle', { style: { fontSize: Number(e.target.value) } })}
-              className="w-full accent-amber-500"
+              readOnly
+              value={`${window.location.origin}/bible-output`}
+              className="flex-1 bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-[10px] font-mono text-amber-300"
             />
-          </label>
-
-          <label className="block">
-            <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
-              <span>Outline Width</span>
-              <span className="font-mono text-white">{state.style.outlineWidth}px</span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={8}
-              value={state.style.outlineWidth}
-              onChange={(e) => sendControl('setStyle', { style: { outlineWidth: Number(e.target.value) } })}
-              className="w-full accent-amber-500"
-            />
-          </label>
-
-          <label className="block">
-            <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
-              <span>Bottom Offset</span>
-              <span className="font-mono text-white">{state.style.bottomOffset}px</span>
-            </div>
-            <input
-              type="range"
-              min={20}
-              max={500}
-              value={state.style.bottomOffset}
-              onChange={(e) => sendControl('setStyle', { style: { bottomOffset: Number(e.target.value) } })}
-              className="w-full accent-amber-500"
-            />
-          </label>
-
-          <label className="flex items-center gap-2 cursor-pointer text-slate-300 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(`${window.location.origin}/bible-output`);
+                setCopiedUrl(true);
+                setTimeout(() => setCopiedUrl(false), 1800);
+              }}
+              className="p-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white"
+              title="Copy /bible-output URL for OBS Browser Source"
+            >
+              {copiedUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+          <label className="flex items-center gap-2 cursor-pointer text-[10px] text-slate-300">
             <input
               type="checkbox"
-              checked={state.style.showReference}
-              onChange={(e) => sendControl('setStyle', { style: { showReference: e.target.checked } })}
-              className="accent-amber-500"
+              checked={Boolean(state.style.separateOutputOnly)}
+              onChange={(e) => sendControl('setStyle', { style: { separateOutputOnly: e.target.checked } })}
+              className="accent-blue-500"
             />
+            Hide from main /output (use /bible-output only)
+          </label>
+        </div>
+
+        <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 pt-1 border-t border-[#1f2b42]">
+          Typography &amp; Colors
+        </div>
+        <select
+          value={state.style.fontFamily}
+          onChange={(e) => sendControl('setStyle', { style: { fontFamily: e.target.value } })}
+          className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-[11px] text-white"
+        >
+          {BROADCAST_FONTS.map((f) => (
+            <option key={f.value} value={f.value}>{f.label}</option>
+          ))}
+        </select>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <select
+            value={state.style.fontWeight ?? 800}
+            onChange={(e) => sendControl('setStyle', { style: { fontWeight: Number(e.target.value) } })}
+            className="bg-[#161e2e] border border-[#283652] rounded px-1.5 py-1 text-[10px] text-white"
+          >
+            {[400, 500, 600, 700, 800, 900].map((w) => (
+              <option key={w} value={w}>Weight {w}</option>
+            ))}
+          </select>
+          <select
+            value={state.style.textTransform ?? 'none'}
+            onChange={(e) => sendControl('setStyle', { style: { textTransform: e.target.value } })}
+            className="bg-[#161e2e] border border-[#283652] rounded px-1.5 py-1 text-[10px] text-white"
+          >
+            <option value="none">Normal Case</option>
+            <option value="uppercase">UPPERCASE</option>
+            <option value="capitalize">Title Case</option>
+            <option value="lowercase">lowercase</option>
+          </select>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5 text-[10px] text-slate-400">
+          <label className="flex flex-col gap-0.5">
+            Text
+            <input type="color" value={state.style.textColor} onChange={(e) => sendControl('setStyle', { style: { textColor: e.target.value } })} className="w-full h-6 rounded bg-transparent border border-[#283652]" />
+          </label>
+          <label className="flex flex-col gap-0.5">
+            Ref/Accent
+            <input type="color" value={state.style.accentColor} onChange={(e) => sendControl('setStyle', { style: { accentColor: e.target.value } })} className="w-full h-6 rounded bg-transparent border border-[#283652]" />
+          </label>
+          <label className="flex flex-col gap-0.5">
+            Outline
+            <input type="color" value={state.style.outlineColor} onChange={(e) => sendControl('setStyle', { style: { outlineColor: e.target.value } })} className="w-full h-6 rounded bg-transparent border border-[#283652]" />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block">
+            <div className="flex justify-between text-[10px] text-slate-400">
+              <span>Size</span><span className="font-mono text-white">{state.style.fontSize}px</span>
+            </div>
+            <input type="range" min={20} max={96} value={state.style.fontSize} onChange={(e) => sendControl('setStyle', { style: { fontSize: Number(e.target.value) } })} className="w-full accent-amber-500" />
+          </label>
+          <label className="block">
+            <div className="flex justify-between text-[10px] text-slate-400">
+              <span>Outline</span><span className="font-mono text-white">{state.style.outlineWidth}px</span>
+            </div>
+            <input type="range" min={0} max={10} value={state.style.outlineWidth} onChange={(e) => sendControl('setStyle', { style: { outlineWidth: Number(e.target.value) } })} className="w-full accent-amber-500" />
+          </label>
+        </div>
+
+        <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 pt-1 border-t border-[#1f2b42]">
+          Position &amp; Size
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          {(['left', 'center', 'right'] as const).map((al) => (
+            <button
+              key={al}
+              type="button"
+              onClick={() => sendControl('setStyle', { style: { align: al } })}
+              className={`py-1 rounded text-[10px] font-semibold border capitalize ${
+                (state.style.align ?? 'center') === al
+                  ? 'bg-blue-600 border-blue-400 text-white'
+                  : 'bg-[#161e2e] border-[#283652] text-slate-300'
+              }`}
+            >
+              {al}
+            </button>
+          ))}
+        </div>
+        <label className="block">
+          <div className="flex justify-between text-[10px] text-slate-400">
+            <span>Bottom Offset</span><span className="font-mono text-white">{state.style.bottomOffset}px</span>
+          </div>
+          <input type="range" min={20} max={800} value={state.style.bottomOffset} onChange={(e) => sendControl('setStyle', { style: { bottomOffset: Number(e.target.value) } })} className="w-full accent-amber-500" />
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block">
+            <div className="flex justify-between text-[10px] text-slate-400">
+              <span>Width</span><span className="font-mono text-white">{state.style.boxWidth}px</span>
+            </div>
+            <input type="range" min={320} max={1880} step={20} value={state.style.boxWidth} onChange={(e) => sendControl('setStyle', { style: { boxWidth: Number(e.target.value) } })} className="w-full accent-amber-500" />
+          </label>
+          <label className="block">
+            <div className="flex justify-between text-[10px] text-slate-400">
+              <span>X Offset</span><span className="font-mono text-white">{state.style.horizontalOffset ?? 0}px</span>
+            </div>
+            <input type="range" min={-500} max={500} step={10} value={state.style.horizontalOffset ?? 0} onChange={(e) => sendControl('setStyle', { style: { horizontalOffset: Number(e.target.value) } })} className="w-full accent-amber-500" />
+          </label>
+        </div>
+
+        <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 pt-1 border-t border-[#1f2b42]">
+          Background Box
+        </div>
+        <label className="flex items-center gap-2 cursor-pointer text-slate-300 text-[11px]">
+          <input type="checkbox" checked={Boolean(state.style.showBackground)} onChange={(e) => sendControl('setStyle', { style: { showBackground: e.target.checked } })} className="accent-amber-500" />
+          Show Background Card
+        </label>
+        {state.style.showBackground && (
+          <div className="space-y-1.5 pl-1">
+            <div className="grid grid-cols-2 gap-1.5">
+              <select value={state.style.backgroundFillType ?? 'solid'} onChange={(e) => sendControl('setStyle', { style: { backgroundFillType: e.target.value } })} className="bg-[#161e2e] border border-[#283652] rounded px-1.5 py-1 text-[10px] text-white">
+                <option value="solid">Solid Fill</option>
+                <option value="gradient">Gradient Fill</option>
+              </select>
+              <label className="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer">
+                <input type="checkbox" checked={state.style.showAccentBar !== false} onChange={(e) => sendControl('setStyle', { style: { showAccentBar: e.target.checked } })} className="accent-amber-500" />
+                Accent Bar
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 text-[10px] text-slate-400">
+              <label className="flex flex-col gap-0.5">
+                BG Color
+                <input type="color" value={state.style.backgroundColor ?? '#0f172a'} onChange={(e) => sendControl('setStyle', { style: { backgroundColor: e.target.value } })} className="w-full h-6 rounded border border-[#283652]" />
+              </label>
+              {state.style.backgroundFillType === 'gradient' && (
+                <label className="flex flex-col gap-0.5">
+                  Gradient End
+                  <input type="color" value={state.style.backgroundGradientEnd ?? '#1e3a8a'} onChange={(e) => sendControl('setStyle', { style: { backgroundGradientEnd: e.target.value } })} className="w-full h-6 rounded border border-[#283652]" />
+                </label>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <div className="flex justify-between text-[10px] text-slate-400">
+                  <span>Opacity</span><span className="font-mono text-white">{Math.round((state.style.backgroundOpacity ?? 0.78) * 100)}%</span>
+                </div>
+                <input type="range" min={0} max={1} step={0.02} value={state.style.backgroundOpacity ?? 0.78} onChange={(e) => sendControl('setStyle', { style: { backgroundOpacity: Number(e.target.value) } })} className="w-full accent-amber-500" />
+              </label>
+              <label className="block">
+                <div className="flex justify-between text-[10px] text-slate-400">
+                  <span>Radius</span><span className="font-mono text-white">{state.style.backgroundRadius ?? 16}px</span>
+                </div>
+                <input type="range" min={0} max={48} value={state.style.backgroundRadius ?? 16} onChange={(e) => sendControl('setStyle', { style: { backgroundRadius: Number(e.target.value) } })} className="w-full accent-amber-500" />
+              </label>
+            </div>
+          </div>
+        )}
+
+        <div className="space-y-1 pt-1 border-t border-[#1f2b42] text-[11px]">
+          <label className="flex items-center gap-2 cursor-pointer text-slate-300">
+            <input type="checkbox" checked={state.style.showReference} onChange={(e) => sendControl('setStyle', { style: { showReference: e.target.checked } })} className="accent-amber-500" />
             Show Verse Reference
           </label>
-
           <label className="flex items-center gap-2 cursor-pointer text-slate-300">
-            <input
-              type="checkbox"
-              checked={state.style.autoDodgeLowerThirds}
-              onChange={(e) =>
-                sendControl('setStyle', { style: { autoDodgeLowerThirds: e.target.checked } })
-              }
-              className="accent-amber-500"
-            />
-            Auto-dodge live lower thirds
+            <input type="checkbox" checked={state.style.autoDodgeLowerThirds} onChange={(e) => sendControl('setStyle', { style: { autoDodgeLowerThirds: e.target.checked } })} className="accent-amber-500" />
+            Auto-dodge lower thirds (on /output)
           </label>
-        </div>
-
-        <div className="pt-2 border-t border-[#1f2b42]">
-          <div className="text-[10px] font-bold text-slate-400 mb-1">Live Output Preview</div>
-          <div className="bg-black/60 border border-[#283652] rounded-lg p-3 text-center min-h-[90px] flex flex-col justify-center">
-            {state.displayEnabled && state.activeText ? (
-              <>
-                {state.style.showReference && (
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-amber-400 mb-1">
-                    {state.activeReference}
-                  </div>
-                )}
-                <div className="text-[12px] font-bold text-white leading-snug">{state.activeText}</div>
-              </>
-            ) : (
-              <div className="text-[11px] text-slate-500">Hidden (click a verse or SHOW LIVE)</div>
-            )}
-          </div>
         </div>
       </div>
     </div>

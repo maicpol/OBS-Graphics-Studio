@@ -24,16 +24,35 @@ export interface BibleVerse {
 export interface BibleStyle {
   fontSize: number;
   fontWeight: number;
+  fontStyle?: 'normal' | 'italic';
+  textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+  letterSpacing?: number;
+  lineHeight?: number;
   textColor: string;
   accentColor: string;
   outlineColor: string;
   outlineWidth: number;
+  showBackground?: boolean;
+  backgroundFillType?: 'solid' | 'gradient';
+  backgroundColor?: string;
+  backgroundGradientEnd?: string;
+  backgroundGradientAngle?: number;
+  backgroundOpacity?: number;
+  backgroundRadius?: number;
+  backgroundPaddingX?: number;
+  backgroundPaddingY?: number;
+  backgroundBorderColor?: string;
+  backgroundBorderWidth?: number;
+  showAccentBar?: boolean;
+  align?: 'left' | 'center' | 'right';
+  horizontalOffset?: number;
   bottomOffset: number;
   boxWidth: number;
   showReference: boolean;
   showVersionBadge: boolean;
   autoDodgeLowerThirds: boolean;
   dodgeOffsetY: number;
+  separateOutputOnly?: boolean;
   fontFamily: string;
 }
 
@@ -55,16 +74,35 @@ export interface BibleState {
 const DEFAULT_BIBLE_STYLE: BibleStyle = {
   fontSize: 44,
   fontWeight: 800,
+  fontStyle: 'normal',
+  textTransform: 'none',
+  letterSpacing: 0,
+  lineHeight: 1.3,
   textColor: '#ffffff',
   accentColor: '#fbbf24',
   outlineColor: '#000000',
   outlineWidth: 3,
+  showBackground: false,
+  backgroundFillType: 'solid',
+  backgroundColor: '#0f172a',
+  backgroundGradientEnd: '#1e3a8a',
+  backgroundGradientAngle: 135,
+  backgroundOpacity: 0.78,
+  backgroundRadius: 16,
+  backgroundPaddingX: 38,
+  backgroundPaddingY: 22,
+  backgroundBorderColor: '#ffffff',
+  backgroundBorderWidth: 0,
+  showAccentBar: true,
+  align: 'center',
+  horizontalOffset: 0,
   bottomOffset: 68,
   boxWidth: 1640,
   showReference: true,
   showVersionBadge: true,
   autoDodgeLowerThirds: true,
   dodgeOffsetY: 220,
+  separateOutputOnly: false,
   fontFamily: 'Inter, system-ui, sans-serif',
 };
 

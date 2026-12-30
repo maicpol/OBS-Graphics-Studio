@@ -246,7 +246,7 @@ export const OutputRenderer: React.FC = () => {
 
       {/* Live Bible Scripture Broadcast Overlay */}
       {bible && (() => {
-        const showBible = Boolean(bible.displayEnabled && bible.activeText?.trim());
+        const showBible = Boolean(bible.displayEnabled && bible.activeText?.trim() && !bible.style?.separateOutputOnly);
         const st = bible.style ?? {};
         const outlineW = st.outlineWidth ?? 3;
         const outlineCol = st.outlineColor ?? '#000000';

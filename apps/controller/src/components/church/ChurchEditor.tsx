@@ -284,8 +284,34 @@ export const ChurchEditor: React.FC = () => {
 
   const selected = elements.find((el) => el.id === selectedId) ?? null;
 
+  const displayElements: GraphicElement[] = elements.map((ch) => {
+    if (churchStyle.syncDetailsFromMain === false) return ch;
+    const srcId = (ch as any).sourceId as string | undefined;
+    const mainEls = outputState.elements ?? [];
+    const match =
+      (srcId ? mainEls.find((m) => m.id === srcId) : undefined) ??
+      mainEls.find((m) => m.type === ch.type && m.name === ch.name);
+    if (!match) return ch;
+    return {
+      ...ch,
+      text: match.text ?? ch.text,
+      src: match.src ?? ch.src,
+      svgContent: match.svgContent ?? ch.svgContent,
+      lowerThird:
+        ch.lowerThird && match.lowerThird
+          ? {
+              ...ch.lowerThird,
+              title: match.lowerThird.title,
+              subtitle: match.lowerThird.subtitle,
+              channelLabel: match.lowerThird.channelLabel ?? ch.lowerThird.channelLabel,
+              liveBadgeText: match.lowerThird.liveBadgeText ?? ch.lowerThird.liveBadgeText,
+            }
+          : ch.lowerThird,
+    };
+  });
+
   const activeStatesMap: OutputState['activeStates'] = Object.fromEntries(
-    elements.map((el) => [
+    displayElements.map((el) => [
       el.id,
       { target: el.visible ? 'VISIBLE' : 'HIDDEN', seq: 1, updatedAt: Date.now() },
     ])
@@ -444,7 +470,7 @@ export const ChurchEditor: React.FC = () => {
             {/* Rendered Broadcast Stage Preview */}
             <div className="absolute inset-0 pointer-events-none">
               <BroadcastStage
-                elements={elements}
+                elements={displayElements}
                 resolution={outputState.resolution}
                 activeStates={activeStatesMap}
                 mode="output"
@@ -651,6 +677,27 @@ export const ChurchEditor: React.FC = () => {
               </label>
             </div>
 
+            {(selected.type === 'shape' || selected.type === 'badge') && (
+              <label className="block text-[10px] text-slate-400 pt-2 border-t border-[#1f2b42]">
+                Background Shape
+                <select
+                  value={(selected.style as any).shapeType ?? 'rectangle'}
+                  onChange={(e) => updateSelectedStyle({ shapeType: e.target.value })}
+                  className="w-full mt-0.5 bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-white text-[11px]"
+                >
+                  <option value="rectangle">Rectangle</option>
+                  <option value="pill">Pill</option>
+                  <option value="parallelogram">Parallelogram</option>
+                  <option value="accent_bar">Accent Bar</option>
+                  <option value="triangle">Triangle</option>
+                  <option value="diamond">Diamond</option>
+                  <option value="hexagon">Hexagon</option>
+                  <option value="star">Star</option>
+                  <option value="cross">Cross</option>
+                </select>
+              </label>
+            )}
+
             {(selected.type === 'text' || selected.type === 'badge') && (
               <div className="space-y-1.5 pt-2 border-t border-[#1f2b42]">
                 <label className="block text-[10px] text-slate-400">
@@ -673,23 +720,73 @@ export const ChurchEditor: React.FC = () => {
               </div>
             )}
 
-            {selected.type === 'lower_third' && selected.lowerThird && (
-              <div className="space-y-1.5 pt-2 border-t border-[#1f2b42] text-[10px]">
-                <label className="block text-slate-400">
-                  Title
-                  <input value={selected.lowerThird.title} onChange={(e) => updateSelectedLT({ title: e.target.value })} className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-white" />
-                </label>
-                <label className="block text-slate-400">
-                  Subtitle
-                  <input value={selected.lowerThird.subtitle} onChange={(e) => updateSelectedLT({ subtitle: e.target.value })} className="w-full bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-white" />
-                </label>
-                <div className="grid grid-cols-3 gap-1">
-                  <label className="flex flex-col text-slate-400">Primary<input type="color" value={selected.lowerThird.primaryColor} onChange={(e) => updateSelectedLT({ primaryColor: e.target.value })} className="w-full h-6 rounded border border-[#283652]" /></label>
-                  <label className="flex flex-col text-slate-400">Accent<input type="color" value={selected.lowerThird.accentColor} onChange={(e) => updateSelectedLT({ accentColor: e.target.value })} className="w-full h-6 rounded border border-[#283652]" /></label>
-                  <label className="flex flex-col text-slate-400">Text<input type="color" value={selected.lowerThird.textColor} onChange={(e) => updateSelectedLT({ textColor: e.target.value })} className="w-full h-6 rounded border border-[#283652]" /></label>
+            {selected.type === 'lower_third' && selected.lowerThird && (() => {
+              const liveMatch = displayElements.find((d) => d.id === selected.id)?.lowerThird ?? selected.lowerThird;
+              const synced = churchStyle.syncDetailsFromMain !== false;
+              return (
+                <div className="space-y-2 pt-2 border-t border-[#1f2b42] text-[10px]">
+                  <div className="text-[10px] font-bold uppercase text-amber-400">
+                    Lower Third Shape &amp; Style
+                  </div>
+                  <label className="block text-slate-400">
+                    Background Shape / Variant
+                    <select
+                      value={selected.lowerThird.variant ?? 'tv-headline'}
+                      onChange={(e) => updateSelectedLT({ variant: e.target.value })}
+                      className="w-full mt-0.5 bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-white text-[11px]"
+                    >
+                      <option value="tv-headline">TV Headline (Slanted)</option>
+                      <option value="tv-live-ticker">TV Live Ticker (Slanted)</option>
+                      <option value="tv-channel-split">TV Channel Split</option>
+                      <option value="modern">Modern Bar</option>
+                      <option value="pill">Rounded Pill</option>
+                      <option value="glass">Glassmorphic Card</option>
+                      <option value="card">Solid Card</option>
+                      <option value="ribbon">Broadcast Ribbon</option>
+                      <option value="split">Split Two-Tone</option>
+                      <option value="bold">Bold Block</option>
+                      <option value="clean">Clean Minimal</option>
+                      <option value="minimal">Thin Line</option>
+                      <option value="accent-bar">Accent Bar</option>
+                    </select>
+                  </label>
+                  <label className="block text-slate-400">
+                    Slant / Skew Angle ({selected.lowerThird.skewAngle ?? -16}°)
+                    <input
+                      type="range"
+                      min={-36}
+                      max={0}
+                      value={selected.lowerThird.skewAngle ?? -16}
+                      onChange={(e) => updateSelectedLT({ skewAngle: Number(e.target.value) })}
+                      className="w-full accent-emerald-500"
+                    />
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <label className="flex flex-col text-slate-400">Primary BG<input type="color" value={selected.lowerThird.primaryColor} onChange={(e) => updateSelectedLT({ primaryColor: e.target.value })} className="w-full h-6 rounded border border-[#283652]" /></label>
+                    <label className="flex flex-col text-slate-400">Secondary BG<input type="color" value={selected.lowerThird.secondaryColor ?? '#1e293b'} onChange={(e) => updateSelectedLT({ secondaryColor: e.target.value })} className="w-full h-6 rounded border border-[#283652]" /></label>
+                    <label className="flex flex-col text-slate-400">Accent<input type="color" value={selected.lowerThird.accentColor} onChange={(e) => updateSelectedLT({ accentColor: e.target.value })} className="w-full h-6 rounded border border-[#283652]" /></label>
+                    <label className="flex flex-col text-slate-400">Text Color<input type="color" value={selected.lowerThird.textColor} onChange={(e) => updateSelectedLT({ textColor: e.target.value })} className="w-full h-6 rounded border border-[#283652]" /></label>
+                  </div>
+                  <div className="pt-1 border-t border-[#1f2b42] space-y-1">
+                    <div className="text-[9px] text-slate-400 uppercase font-semibold">
+                      {synced ? 'Live Details (Synced from Livestream)' : 'Details (Local Override)'}
+                    </div>
+                    <input
+                      value={liveMatch.title}
+                      readOnly={synced}
+                      onChange={(e) => updateSelectedLT({ title: e.target.value })}
+                      className={`w-full bg-[#0d1320] border border-[#283652] rounded px-2 py-1 text-white ${synced ? 'opacity-70 cursor-not-allowed' : ''}`}
+                    />
+                    <input
+                      value={liveMatch.subtitle}
+                      readOnly={synced}
+                      onChange={(e) => updateSelectedLT({ subtitle: e.target.value })}
+                      className={`w-full bg-[#0d1320] border border-[#283652] rounded px-2 py-1 text-white ${synced ? 'opacity-70 cursor-not-allowed' : ''}`}
+                    />
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {selected.type === 'logo' && (
               <label className="block text-[10px] text-slate-400 pt-2 border-t border-[#1f2b42]">

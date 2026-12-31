@@ -234,6 +234,7 @@ io.on('connection', (socket) => {
 
   socket.emit('obs:status', obsClient.getStatus());
   socket.emit('hymnal:sync', hymnalService.getState());
+  socket.emit('bible:sync', bibleService.getState());
   socket.emit('church:sync', churchStyle);
   socket.emit('church:elements', churchElements);
   // Inform newly connected /output or controller of currently live direct capture streams
@@ -296,7 +297,18 @@ io.on('connection', (socket) => {
 
   socket.on('hymnal:control', (payload: { action: string; [key: string]: unknown }) => {
     const { action, ...rest } = payload;
-    hymnalService.control(action, rest);
+    const nextHymn = hymnalService.control(action, rest);
+    if (nextHymn.displayEnabled && bibleService.getState().displayEnabled) {
+      bibleService.control('hide');
+    }
+  });
+
+  socket.on('bible:control', (payload: { action: string; [key: string]: unknown }) => {
+    const { action, ...rest } = payload;
+    const nextBible = bibleService.control(action, rest);
+    if (nextBible.displayEnabled && hymnalService.getState().displayEnabled) {
+      hymnalService.control('setDisplay', { enabled: false });
+    }
   });
 
   socket.on('output:requestSync', () => {

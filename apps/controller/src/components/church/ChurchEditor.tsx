@@ -476,6 +476,7 @@ export const ChurchEditor: React.FC = () => {
                 resolution={outputState.resolution}
                 activeStates={activeStatesMap}
                 mode="output"
+                forcedScale={1}
                 transparent
               />
             </div>

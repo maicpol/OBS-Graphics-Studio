@@ -28,6 +28,7 @@ interface BroadcastStageProps {
   resolution: Resolution;
   activeStates?: Record<string, ActiveCommand>;
   mode: 'editor' | 'preview' | 'program' | 'output';
+  forcedScale?: number;
   transparent?: boolean;
   showSafeAreas?: boolean;
   showGrid?: boolean;
@@ -1297,6 +1298,7 @@ export const BroadcastStage: React.FC<BroadcastStageProps> = ({
   elements,
   activeStates,
   mode,
+  forcedScale,
   transparent = false,
   showSafeAreas = false,
   showGrid = false,
@@ -1311,6 +1313,10 @@ export const BroadcastStage: React.FC<BroadcastStageProps> = ({
   const [scale, setScale] = useState(0.5);
 
   useEffect(() => {
+    if (typeof forcedScale === 'number') {
+      setScale(forcedScale);
+      return;
+    }
     const el = outerRef.current;
     if (!el) return;
     const updateScale = () => {
@@ -1323,7 +1329,7 @@ export const BroadcastStage: React.FC<BroadcastStageProps> = ({
     const ro = new ResizeObserver(updateScale);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [forcedScale]);
 
   const sorted = [...elements].sort((a, b) => a.zIndex - b.zIndex);
 
@@ -1342,7 +1348,7 @@ export const BroadcastStage: React.FC<BroadcastStageProps> = ({
         style={{
           width: `${REF_W}px`,
           height: `${REF_H}px`,
-          transform: `scale(${scale})`,
+          transform: `scale(${typeof forcedScale === 'number' ? forcedScale : scale})`,
           transformOrigin: 'center center',
         }}
       >

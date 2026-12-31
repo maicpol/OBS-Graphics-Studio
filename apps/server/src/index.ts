@@ -49,6 +49,7 @@ const DEFAULT_CHURCH_STYLE = {
   backgroundColor: '#090e1a',
   backgroundGradientEnd: '#04060c',
   showElements: true,
+  syncDetailsFromMain: true,
   presentationFullscreen: true,
   elementsScale: 1.0,
   elementsOffsetY: 0,

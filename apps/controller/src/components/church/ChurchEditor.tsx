@@ -48,6 +48,7 @@ const DEFAULT_CHURCH_STYLE = {
   backgroundColor: '#090e1a',
   backgroundGradientEnd: '#04060c',
   showElements: true,
+  syncDetailsFromMain: true,
   presentationFullscreen: true,
   bibleFontSize: 72,
   bibleTextColor: '#ffffff',
@@ -253,7 +254,7 @@ export const ChurchEditor: React.FC = () => {
   const copyFromMainLayout = () => {
     const cloned = JSON.parse(JSON.stringify(outputState.elements ?? [])) as GraphicElement[];
     if (cloned.length === 0) return;
-    persistElements(cloned.map((el) => ({ ...el, id: uid('ch') })));
+    persistElements(cloned.map((el) => ({ ...el, sourceId: el.id, id: uid('ch') } as any)));
     setSelectedId(null);
   };
 
@@ -308,6 +309,15 @@ export const ChurchEditor: React.FC = () => {
         <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
           Church Layers ({elements.length})
         </div>
+        <label className="flex items-center gap-1.5 px-1 text-[10px] text-slate-300 cursor-pointer" title="When ON, live text, names, titles, logos, and show/hide triggers stay in sync with Livestream while keeping Church View's own colors, size, fonts, and position.">
+          <input
+            type="checkbox"
+            checked={churchStyle.syncDetailsFromMain !== false}
+            onChange={(e) => updateStyle({ syncDetailsFromMain: e.target.checked })}
+            className="accent-emerald-500"
+          />
+          <span>Sync live details, keep style</span>
+        </label>
         <button
           type="button"
           onClick={copyFromMainLayout}

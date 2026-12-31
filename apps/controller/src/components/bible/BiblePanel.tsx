@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { hexToRgba } from '../../lib/color';
 import { BookOpen, Check, ChevronLeft, ChevronRight, Copy, Eye, EyeOff, FolderOpen, Search } from 'lucide-react';
 import { BROADCAST_FONTS } from '../../lib/fonts';
 import { getStudioSocket } from '../../lib/socket';
@@ -111,14 +112,6 @@ const POPULAR_REFS = [
 
 const QUICK_REFS = ['John 3:16', 'Psalm 23', 'Exodus 20:8', 'Romans 8:28', 'Philippians 4:13', 'John 14:6', 'Matthew 11:28'];
 
-function hexToRgba(hex: string, alpha: number): string {
-  const clean = (hex || '#000000').replace('#', '');
-  if (clean.length !== 6) return `rgba(0, 0, 0, ${alpha})`;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
 
 export const BiblePanel: React.FC = () => {
   const [state, setState] = useState<BibleState | null>(null);

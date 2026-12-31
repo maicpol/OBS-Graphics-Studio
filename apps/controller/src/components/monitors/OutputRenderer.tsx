@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { hexToRgba } from '../../lib/color';
 import {
   DEFAULT_SETTINGS,
   type BroadcastSyncMessage,
@@ -8,14 +9,6 @@ import {
 import { getStudioSocket } from '../../lib/socket';
 import { BroadcastStage } from './BroadcastStage';
 
-function hexToRgba(hex: string, alpha: number): string {
-  const clean = hex.replace('#', '');
-  if (clean.length !== 6) return `rgba(15, 23, 42, ${alpha})`;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
 
 /**
  * Dedicated transparent broadcast output route (/output) for OBS Browser Source.

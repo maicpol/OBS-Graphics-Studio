@@ -18,8 +18,10 @@ import type {
   Resolution,
 } from '@ogs/shared';
 import { StudioDatabase } from './db.js';
-import { HymnalService } from './hymnal-service.js';
-import { BibleService, type BibleVersionId } from './bible-service.js';
+import { createCaptureModule } from './modules/capture.module.js';
+import { createBibleModule } from './modules/bible.module.js';
+import { createHymnalModule } from './modules/hymnal.module.js';
+import { createChurchModule } from './modules/church.module.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.OGS_DATA_DIR ?? path.resolve(__dirname, '../data');
@@ -31,54 +33,6 @@ await db.init();
 
 const obsClient = new ObsStudioClient();
 const settings = db.getSettings();
-const savedHymnal = db.getKv<Record<string, unknown>>('hymnal_config') ?? undefined;
-const hymnalService = new HymnalService((hymnalState) => {
-  io.emit('hymnal:sync', hymnalState);
-  db.setKv('hymnal_config', {
-    folderPath: hymnalState.folderPath,
-    rootPath: hymnalState.rootPath,
-    linesToDisplay: hymnalState.linesToDisplay,
-    filterMetadataLines: hymnalState.filterMetadataLines,
-    repeatScope: hymnalState.repeatScope ?? 'stanza',
-    syncLegacyCaptionFile: hymnalState.syncLegacyCaptionFile,
-    style: hymnalState.style,
-  });
-}, savedHymnal as any);
-
-const DEFAULT_CHURCH_STYLE = {
-  backgroundColor: '#090e1a',
-  backgroundGradientEnd: '#04060c',
-  showElements: true,
-  syncDetailsFromMain: true,
-  presentationFullscreen: true,
-  elementsScale: 1.0,
-  elementsOffsetY: 0,
-  elementsTheme: 'sanctuary_gold',
-  bibleFontSize: 72,
-  bibleTextColor: '#ffffff',
-  bibleAccentColor: '#facc15',
-  bibleShowQuotes: true,
-  hymnalFontSize: 78,
-  hymnalTextColor: '#ffffff',
-  hymnalAccentColor: '#facc15',
-  hymnalShowTitle: true,
-};
-let churchElements: GraphicElement[] = db.getKv<GraphicElement[]>('church_elements') ?? [];
-let churchStyle: Record<string, unknown> = {
-  ...DEFAULT_CHURCH_STYLE,
-  ...(db.getKv<Record<string, unknown>>('church_style') ?? {}),
-};
-
-const savedBible = db.getKv<Record<string, unknown>>('bible_config') ?? undefined;
-const bibleService = new BibleService((bibleState) => {
-  io.emit('bible:sync', bibleState);
-  db.setKv('bible_config', {
-    folderPath: bibleState.folderPath,
-    version: bibleState.version,
-    style: bibleState.style,
-  });
-}, savedBible as any);
-
 // Authoritative server-side Program output state (shared across controllers & isolated OBS Browser Source)
 let programOutputState: OutputState = {
   resolution: settings.resolution,
@@ -89,7 +43,6 @@ let programOutputState: OutputState = {
 };
 
 let seqCounter = 0;
-const activeCaptureFrames = new Map<string, string>(); // frameId -> ownerSocketId
 const autoTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function clearAutoTimer(key: string): void {
@@ -215,6 +168,21 @@ const io = new SocketIOServer(server, {
   pingTimeout: 5000,
 });
 
+// === Isolated Feature Modules (1 feature per file — updates stay scoped & safe) ===
+const captureModule = createCaptureModule(io);
+const churchModule = createChurchModule(app, io, db);
+let bibleModule!: ReturnType<typeof createBibleModule>;
+const hymnalModule = createHymnalModule(app, io, db, () => {
+  if (bibleModule?.service.getState().displayEnabled) {
+    bibleModule.service.control('hide');
+  }
+});
+bibleModule = createBibleModule(app, io, db, () => {
+  if (hymnalModule.service.getState().displayEnabled) {
+    hymnalModule.service.control('setDisplay', { enabled: false });
+  }
+});
+
 function broadcastSync(msg: BroadcastSyncMessage): void {
   io.emit('broadcast:sync', msg);
 }
@@ -233,83 +201,11 @@ io.on('connection', (socket) => {
   } satisfies BroadcastSyncMessage);
 
   socket.emit('obs:status', obsClient.getStatus());
-  socket.emit('hymnal:sync', hymnalService.getState());
-  socket.emit('bible:sync', bibleService.getState());
-  socket.emit('church:sync', churchStyle);
-  socket.emit('church:elements', churchElements);
-  // Inform newly connected /output or controller of currently live direct capture streams
-  socket.emit('capture:activeList', Array.from(activeCaptureFrames.keys()));
-
-  socket.on('capture:available', (payload: { frameId: string }) => {
-    if (!payload?.frameId) return;
-    activeCaptureFrames.set(payload.frameId, socket.id);
-    socket.broadcast.emit('capture:available', { frameId: payload.frameId, ownerSocketId: socket.id });
-  });
-
-  socket.on('capture:stopped', (payload: { frameId: string }) => {
-    if (!payload?.frameId) return;
-    activeCaptureFrames.delete(payload.frameId);
-    socket.broadcast.emit('capture:stopped', { frameId: payload.frameId });
-  });
-
-  socket.on('capture:request', (payload: { frameId: string }) => {
-    const ownerId = activeCaptureFrames.get(payload?.frameId);
-    if (ownerId) {
-      io.to(ownerId).emit('capture:request', { frameId: payload.frameId, viewerSocketId: socket.id });
-    }
-  });
-
-  socket.on('capture:offer', (payload: { frameId: string; viewerSocketId: string; sdp: unknown }) => {
-    if (!payload?.viewerSocketId) return;
-    io.to(payload.viewerSocketId).emit('capture:offer', {
-      frameId: payload.frameId,
-      ownerSocketId: socket.id,
-      sdp: payload.sdp,
-    });
-  });
-
-  socket.on('capture:answer', (payload: { frameId: string; ownerSocketId: string; sdp: unknown }) => {
-    if (!payload?.ownerSocketId) return;
-    io.to(payload.ownerSocketId).emit('capture:answer', {
-      frameId: payload.frameId,
-      viewerSocketId: socket.id,
-      sdp: payload.sdp,
-    });
-  });
-
-  socket.on('capture:ice', (payload: { frameId: string; targetSocketId: string; candidate: unknown }) => {
-    if (!payload?.targetSocketId) return;
-    io.to(payload.targetSocketId).emit('capture:ice', {
-      frameId: payload.frameId,
-      fromSocketId: socket.id,
-      candidate: payload.candidate,
-    });
-  });
-
-  socket.on('disconnect', () => {
-    for (const [frameId, ownerId] of Array.from(activeCaptureFrames.entries())) {
-      if (ownerId === socket.id) {
-        activeCaptureFrames.delete(frameId);
-        socket.broadcast.emit('capture:stopped', { frameId });
-      }
-    }
-  });
-
-  socket.on('hymnal:control', (payload: { action: string; [key: string]: unknown }) => {
-    const { action, ...rest } = payload;
-    const nextHymn = hymnalService.control(action, rest);
-    if (nextHymn.displayEnabled && bibleService.getState().displayEnabled) {
-      bibleService.control('hide');
-    }
-  });
-
-  socket.on('bible:control', (payload: { action: string; [key: string]: unknown }) => {
-    const { action, ...rest } = payload;
-    const nextBible = bibleService.control(action, rest);
-    if (nextBible.displayEnabled && hymnalService.getState().displayEnabled) {
-      hymnalService.control('setDisplay', { enabled: false });
-    }
-  });
+  // Attach isolated feature modules (always in sync, never overwrite each other)
+  captureModule.attachSocket(socket);
+  churchModule.attachSocket(socket);
+  hymnalModule.attachSocket(socket);
+  bibleModule.attachSocket(socket);
 
   socket.on('output:requestSync', () => {
     socket.emit('broadcast:sync', {
@@ -782,167 +678,7 @@ app.post('/api/obs/browser-source', async (req, res) => {
   }
 });
 
-// Hymnal / Live Lyrics Integration (D:\liveStream\OBS_Hymnal)
-
-app.post('/api/church/open-projector', (_req, res) => {
-  const port = Number(process.env.PORT ?? 3000);
-  const url = `http://127.0.0.1:${port}/church-output`;
-  if (process.platform !== 'win32') {
-    res.json({ ok: false, url, message: 'Direct projector launch is available on Windows.' });
-    return;
-  }
-  // Try Microsoft Edge app mode first (preinstalled on Windows 10/11), then Chrome
-  const candidates = [
-    'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
-    'C:\Program Files\Microsoft\Edge\Application\msedge.exe',
-    'C:\Program Files\Google\Chrome\Application\chrome.exe',
-    'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
-  ];
-  const exe = candidates.find((c) => fs.existsSync(c));
-  if (!exe) {
-    res.json({ ok: false, url, message: 'Open this URL in your browser and press F11.' });
-    return;
-  }
-  try {
-    execFile(exe, [`--app=${url}`, '--start-fullscreen', '--new-window'], { windowsHide: false }, () => {});
-    res.json({ ok: true, url, browser: path.basename(exe) });
-  } catch (err) {
-    res.json({ ok: false, url, message: String(err) });
-  }
-});
-
-app.get('/api/church/elements', (_req, res) => {
-  res.json({ elements: churchElements });
-});
-
-app.post('/api/church/elements', (req, res) => {
-  const { elements } = req.body as { elements?: GraphicElement[] };
-  if (Array.isArray(elements)) {
-    churchElements = elements;
-    db.setKv('church_elements', churchElements);
-    io.emit('church:elements', churchElements);
-  }
-  res.json({ elements: churchElements });
-});
-
-app.get('/api/church/state', (_req, res) => {
-  res.json(churchStyle);
-});
-
-app.post('/api/church/control', (req, res) => {
-  const { action, style } = req.body as { action?: string; style?: Record<string, unknown> };
-  if (action === 'reset') {
-    churchStyle = { ...DEFAULT_CHURCH_STYLE };
-  } else if (style) {
-    churchStyle = { ...churchStyle, ...style };
-  }
-  db.setKv('church_style', churchStyle);
-  io.emit('church:sync', churchStyle);
-  res.json(churchStyle);
-});
-
-app.get('/api/bible/state', (_req, res) => {
-  res.json(bibleService.getState());
-});
-
-app.get('/api/bible/versions', (_req, res) => {
-  res.json({ versions: bibleService.scanAvailableVersions() });
-});
-
-app.post('/api/bible/lookup', async (req, res) => {
-  const { reference, version } = req.body as { reference?: string; version?: BibleVersionId };
-  const state = await bibleService.lookup(reference ?? '', version);
-  res.json(state);
-});
-
-app.post('/api/bible/control', (req, res) => {
-  const { action, ...rest } = req.body as { action: string; [k: string]: unknown };
-  const state = bibleService.control(action, rest);
-  if (state.displayEnabled && hymnalService.getState().displayEnabled) {
-    hymnalService.control('setDisplay', { enabled: false });
-  }
-  res.json(state);
-});
-
-app.get('/api/hymnal/state', (_req, res) => {
-  res.json(hymnalService.getState());
-});
-
-app.get('/api/hymnal/files', (_req, res) => {
-  res.json(hymnalService.listFiles());
-});
-
-app.get('/api/hymnal/browse-dirs', (req, res) => {
-  const requested = typeof req.query.path === 'string' && req.query.path.trim()
-    ? req.query.path.trim()
-    : hymnalService.getState().folderPath;
-  try {
-    const resolved = path.resolve(requested);
-    const parent = path.dirname(resolved);
-    const entries = fs.existsSync(resolved)
-      ? fs
-          .readdirSync(resolved, { withFileTypes: true })
-          .filter((d) => d.isDirectory())
-          .map((d) => ({ name: d.name, path: path.join(resolved, d.name) }))
-          .sort((a, b) => a.name.localeCompare(b.name))
-      : [];
-    const txtCount = fs.existsSync(resolved)
-      ? fs
-          .readdirSync(resolved)
-          .filter((n) => n.toLowerCase().endsWith('.txt') && n.toLowerCase() !== 'caption.txt')
-          .length
-      : 0;
-    const roots =
-      process.platform === 'win32'
-        ? ['C:\\', 'D:\\', 'E:\\', 'F:\\', 'G:\\', 'H:\\'].filter((r) => fs.existsSync(r))
-        : ['/'];
-    res.json({ current: resolved, parent: parent !== resolved ? parent : null, dirs: entries, txtCount, roots });
-  } catch (err) {
-    res.status(400).json({ error: String(err) });
-  }
-});
-
-app.post('/api/hymnal/browse-folder', (_req, res) => {
-  if (process.platform !== 'win32') {
-    res.status(501).json({ error: 'Native folder dialog is supported on Windows. Use the in-app folder browser.' });
-    return;
-  }
-  const psScript = [
-    'Add-Type -AssemblyName System.Windows.Forms',
-    '$dlg = New-Object System.Windows.Forms.FolderBrowserDialog',
-    '$dlg.Description = "Select folder containing hymnal lyrics (.txt files)"',
-    '$dlg.ShowNewFolderButton = $false',
-    `if (Test-Path '${hymnalService.getState().folderPath.replace(/'/g, "''")}') { $dlg.SelectedPath = '${hymnalService.getState().folderPath.replace(/'/g, "''")}' }`,
-    '$top = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }',
-    'if ($dlg.ShowDialog($top) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }',
-    '$top.Dispose()',
-  ].join('; ');
-
-  execFile(
-    'powershell.exe',
-    ['-NoProfile', '-STA', '-Command', psScript],
-    { timeout: 120000 },
-    (err, stdout) => {
-      if (err) {
-        res.status(500).json({ error: err.message });
-        return;
-      }
-      const selected = stdout.trim();
-      if (!selected) {
-        res.json({ cancelled: true });
-        return;
-      }
-      const nextState = hymnalService.control('setConfig', { folderPath: selected });
-      res.json({ cancelled: false, folderPath: selected, state: nextState, files: hymnalService.listFiles() });
-    }
-  );
-});
-
-app.post('/api/hymnal/control', (req, res) => {
-  const { action, ...rest } = req.body ?? {};
-  const nextState = hymnalService.control(String(action ?? ''), rest);
-  res.json(nextState);
-});
+// Feature HTTP routes (/api/church/*, /api/bible/*, /api/hymnal/*) are registered by modules/*.module.ts
 
 // Serve built frontend in production
 const publicDir = path.resolve(__dirname, '../public');

@@ -554,9 +554,29 @@ export const ChurchEditor: React.FC = () => {
               setTimeout(() => setCopied(false), 1800);
             }}
             className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold flex items-center gap-1"
+            title="Copy /church-output URL to feed into OBS Studio Browser Source"
           >
             {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            {copied ? 'Copied' : 'Copy'}
+            {copied ? 'Copied' : 'Copy for OBS'}
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const res = await fetch('/api/church/open-projector', { method: 'POST' });
+                const data = await res.json();
+                if (!data?.ok) {
+                  window.open(churchUrl, 'OBSChurchProjector', 'popup=yes,width=1280,height=720');
+                }
+              } catch {
+                window.open(churchUrl, 'OBSChurchProjector', 'popup=yes,width=1280,height=720');
+              }
+            }}
+            className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold flex items-center gap-1"
+            title="Open frameless fullscreen window directly for the Church Projector (double-click or press F to toggle fullscreen)"
+          >
+            <Monitor className="w-3.5 h-3.5" />
+            Open Projector
           </button>
         </div>
       </div>

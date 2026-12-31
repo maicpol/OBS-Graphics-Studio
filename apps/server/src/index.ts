@@ -770,6 +770,34 @@ app.post('/api/obs/browser-source', async (req, res) => {
 });
 
 // Hymnal / Live Lyrics Integration (D:\liveStream\OBS_Hymnal)
+
+app.post('/api/church/open-projector', (_req, res) => {
+  const port = Number(process.env.PORT ?? 3000);
+  const url = `http://127.0.0.1:${port}/church-output`;
+  if (process.platform !== 'win32') {
+    res.json({ ok: false, url, message: 'Direct projector launch is available on Windows.' });
+    return;
+  }
+  // Try Microsoft Edge app mode first (preinstalled on Windows 10/11), then Chrome
+  const candidates = [
+    'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
+    'C:\Program Files\Microsoft\Edge\Application\msedge.exe',
+    'C:\Program Files\Google\Chrome\Application\chrome.exe',
+    'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
+  ];
+  const exe = candidates.find((c) => fs.existsSync(c));
+  if (!exe) {
+    res.json({ ok: false, url, message: 'Open this URL in your browser and press F11.' });
+    return;
+  }
+  try {
+    execFile(exe, [`--app=${url}`, '--start-fullscreen', '--new-window'], { windowsHide: false }, () => {});
+    res.json({ ok: true, url, browser: path.basename(exe) });
+  } catch (err) {
+    res.json({ ok: false, url, message: String(err) });
+  }
+});
+
 app.get('/api/church/elements', (_req, res) => {
   res.json({ elements: churchElements });
 });

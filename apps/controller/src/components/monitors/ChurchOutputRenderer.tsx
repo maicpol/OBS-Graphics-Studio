@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   DEFAULT_SETTINGS,
   type BroadcastSyncMessage,
+  type GraphicElement,
   type HymnalState,
   type OutputState,
 } from '@ogs/shared';
@@ -26,15 +27,11 @@ const DEFAULT_CHURCH_STYLE = {
   hymnalShowTitle: true,
 };
 
-/**
- * Dedicated In-Church Fullscreen Projection Route (/church-output).
- * Shows EVERYTHING live (Presentation frame, Lower Thirds, Logos, Badges, Bible, Hymnal)
- * with its OWN independent styling profile separate from the main livestream (/output).
- */
 export const ChurchOutputRenderer: React.FC = () => {
   const [bible, setBible] = useState<any>(null);
   const [hymnal, setHymnal] = useState<HymnalState | null>(null);
   const [churchStyle, setChurchStyle] = useState<any>(DEFAULT_CHURCH_STYLE);
+  const [churchElements, setChurchElements] = useState<GraphicElement[]>([]);
   const [outputState, setOutputState] = useState<OutputState>({
     resolution: DEFAULT_SETTINGS.resolution,
     elements: [],
@@ -50,9 +47,8 @@ export const ChurchOutputRenderer: React.FC = () => {
     const socket = getStudioSocket();
     const onBible = (next: any) => setBible(next);
     const onHymnal = (next: HymnalState) => setHymnal(next);
-    const onChurch = (next: any) => {
-      if (next) setChurchStyle({ ...DEFAULT_CHURCH_STYLE, ...next });
-    };
+    const onChurch = (next: any) => next && setChurchStyle({ ...DEFAULT_CHURCH_STYLE, ...next });
+    const onChurchEls = (els: GraphicElement[]) => Array.isArray(els) && setChurchElements(els);
     const onBroadcast = (msg: BroadcastSyncMessage) => {
       if (msg.state) setOutputState(msg.state);
     };
@@ -60,31 +56,22 @@ export const ChurchOutputRenderer: React.FC = () => {
     socket.on('bible:sync', onBible);
     socket.on('hymnal:sync', onHymnal);
     socket.on('church:sync', onChurch);
+    socket.on('church:elements', onChurchEls);
     socket.on('broadcast:sync', onBroadcast);
     socket.on('connect', () => socket.emit('output:requestSync'));
     socket.emit('output:requestSync');
 
-    fetch('/api/church/state')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setChurchStyle({ ...DEFAULT_CHURCH_STYLE, ...d }))
-      .catch(() => {});
-    fetch('/api/bible/state')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setBible(d))
-      .catch(() => {});
-    fetch('/api/hymnal/state')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setHymnal(d as HymnalState))
-      .catch(() => {});
-    fetch('/api/output/state')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setOutputState(d as OutputState))
-      .catch(() => {});
+    fetch('/api/church/state').then((r) => (r.ok ? r.json() : null)).then((d) => d && setChurchStyle({ ...DEFAULT_CHURCH_STYLE, ...d })).catch(() => {});
+    fetch('/api/church/elements').then((r) => (r.ok ? r.json() : null)).then((d) => d && Array.isArray(d.elements) && setChurchElements(d.elements)).catch(() => {});
+    fetch('/api/bible/state').then((r) => (r.ok ? r.json() : null)).then((d) => d && setBible(d)).catch(() => {});
+    fetch('/api/hymnal/state').then((r) => (r.ok ? r.json() : null)).then((d) => d && setHymnal(d as HymnalState)).catch(() => {});
+    fetch('/api/output/state').then((r) => (r.ok ? r.json() : null)).then((d) => d && setOutputState(d as OutputState)).catch(() => {});
 
     return () => {
       socket.off('bible:sync', onBible);
       socket.off('hymnal:sync', onHymnal);
       socket.off('church:sync', onChurch);
+      socket.off('church:elements', onChurchEls);
       socket.off('broadcast:sync', onBroadcast);
       document.documentElement.classList.remove('ogs-output-mode');
       document.body.classList.remove('ogs-output-mode');
@@ -94,10 +81,22 @@ export const ChurchOutputRenderer: React.FC = () => {
   const resW = outputState.resolution?.width ?? 1920;
   const resH = outputState.resolution?.height ?? 1080;
 
-  const presentationElements = outputState.elements
+  const usingCustom = churchElements.length > 0;
+  const sourceElements = usingCustom ? churchElements : outputState.elements;
+
+  const customActiveStates: OutputState['activeStates'] = usingCustom
+    ? Object.fromEntries(
+        churchElements.map((el) => [
+          el.id,
+          { target: el.visible ? 'VISIBLE' : 'HIDDEN', seq: 1, updatedAt: Date.now() },
+        ])
+      )
+    : outputState.activeStates;
+
+  const presentationElements = sourceElements
     .filter((el) => el.type === 'presentation_frame' || el.type === 'slideshow_frame')
     .map((el) =>
-      churchStyle.presentationFullscreen !== false
+      churchStyle.presentationFullscreen !== false && !usingCustom
         ? {
             ...el,
             x: 0,
@@ -111,50 +110,9 @@ export const ChurchOutputRenderer: React.FC = () => {
         : el
     );
 
-  // All non-presentation elements (lower thirds, logos, badges, shapes, text) restyled independently for church view
   const otherElements =
     churchStyle.showElements !== false
-      ? outputState.elements
-          .filter((el) => el.type !== 'presentation_frame' && el.type !== 'slideshow_frame')
-          .map((el) => {
-            if (churchStyle.elementsTheme === 'sanctuary_gold' && el.type === 'lower_third' && el.lowerThird) {
-              return {
-                ...el,
-                lowerThird: {
-                  ...el.lowerThird,
-                  primaryColor: '#0f172a',
-                  secondaryColor: '#1e293b',
-                  accentColor: '#facc15',
-                  textColor: '#ffffff',
-                },
-              };
-            }
-            if (churchStyle.elementsTheme === 'high_contrast_white' && el.type === 'lower_third' && el.lowerThird) {
-              return {
-                ...el,
-                lowerThird: {
-                  ...el.lowerThird,
-                  primaryColor: '#ffffff',
-                  secondaryColor: '#f1f5f9',
-                  accentColor: '#1d4ed8',
-                  textColor: '#0f172a',
-                },
-              };
-            }
-            if (churchStyle.elementsTheme === 'dark_minimal' && el.type === 'lower_third' && el.lowerThird) {
-              return {
-                ...el,
-                lowerThird: {
-                  ...el.lowerThird,
-                  primaryColor: '#000000',
-                  secondaryColor: '#111827',
-                  accentColor: '#e5e7eb',
-                  textColor: '#ffffff',
-                },
-              };
-            }
-            return el;
-          })
+      ? sourceElements.filter((el) => el.type !== 'presentation_frame' && el.type !== 'slideshow_frame')
       : [];
 
   const showBible = Boolean(bible?.displayEnabled && bible?.activeText?.trim());
@@ -162,8 +120,8 @@ export const ChurchOutputRenderer: React.FC = () => {
     !showBible && hymnal?.powerEnabled && hymnal?.displayEnabled && hymnal?.activeText?.trim()
   );
 
-  const scale = Number(churchStyle.elementsScale ?? 1);
-  const offsetY = Number(churchStyle.elementsOffsetY ?? 0);
+  const scale = usingCustom ? 1 : Number(churchStyle.elementsScale ?? 1);
+  const offsetY = usingCustom ? 0 : Number(churchStyle.elementsOffsetY ?? 0);
 
   return (
     <div
@@ -172,20 +130,18 @@ export const ChurchOutputRenderer: React.FC = () => {
         background: `radial-gradient(circle at 50% 42%, ${churchStyle.backgroundColor ?? '#090e1a'} 0%, ${churchStyle.backgroundGradientEnd ?? '#04060c'} 100%)`,
       }}
     >
-      {/* Layer 0: Presentation / Slideshow Frame (fullscreen by default) */}
       {presentationElements.length > 0 && (
         <div className="fixed inset-0 z-0 pointer-events-none">
           <BroadcastStage
             elements={presentationElements}
             resolution={outputState.resolution}
-            activeStates={outputState.activeStates}
+            activeStates={customActiveStates}
             mode="output"
             transparent
           />
         </div>
       )}
 
-      {/* Layer 1: All Broadcast Elements (lower thirds, logos, badges) with separate Church styling */}
       {otherElements.length > 0 && (
         <div
           className="fixed inset-0 z-10 pointer-events-none origin-bottom"
@@ -196,14 +152,13 @@ export const ChurchOutputRenderer: React.FC = () => {
           <BroadcastStage
             elements={otherElements}
             resolution={outputState.resolution}
-            activeStates={outputState.activeStates}
+            activeStates={customActiveStates}
             mode="output"
             transparent
           />
         </div>
       )}
 
-      {/* Layer 2: Bible Verse with separate Church View styling */}
       {showBible && (
         <div className="relative z-20 max-w-[1680px] w-full flex flex-col items-center justify-center">
           <div
@@ -236,7 +191,6 @@ export const ChurchOutputRenderer: React.FC = () => {
         </div>
       )}
 
-      {/* Layer 2: Hymnal Lyrics with separate Church View styling */}
       {showHymnal && hymnal && (
         <div className="relative z-20 max-w-[1720px] w-full flex flex-col items-center justify-center">
           {churchStyle.hymnalShowTitle !== false && hymnal.selectedTitle && (

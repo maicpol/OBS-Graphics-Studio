@@ -62,6 +62,7 @@ const DEFAULT_CHURCH_STYLE = {
   hymnalAccentColor: '#facc15',
   hymnalShowTitle: true,
 };
+let churchElements: GraphicElement[] = db.getKv<GraphicElement[]>('church_elements') ?? [];
 let churchStyle: Record<string, unknown> = {
   ...DEFAULT_CHURCH_STYLE,
   ...(db.getKv<Record<string, unknown>>('church_style') ?? {}),
@@ -233,6 +234,7 @@ io.on('connection', (socket) => {
   socket.emit('obs:status', obsClient.getStatus());
   socket.emit('hymnal:sync', hymnalService.getState());
   socket.emit('church:sync', churchStyle);
+  socket.emit('church:elements', churchElements);
   // Inform newly connected /output or controller of currently live direct capture streams
   socket.emit('capture:activeList', Array.from(activeCaptureFrames.keys()));
 
@@ -768,6 +770,20 @@ app.post('/api/obs/browser-source', async (req, res) => {
 });
 
 // Hymnal / Live Lyrics Integration (D:\liveStream\OBS_Hymnal)
+app.get('/api/church/elements', (_req, res) => {
+  res.json({ elements: churchElements });
+});
+
+app.post('/api/church/elements', (req, res) => {
+  const { elements } = req.body as { elements?: GraphicElement[] };
+  if (Array.isArray(elements)) {
+    churchElements = elements;
+    db.setKv('church_elements', churchElements);
+    io.emit('church:elements', churchElements);
+  }
+  res.json({ elements: churchElements });
+});
+
 app.get('/api/church/state', (_req, res) => {
   res.json(churchStyle);
 });

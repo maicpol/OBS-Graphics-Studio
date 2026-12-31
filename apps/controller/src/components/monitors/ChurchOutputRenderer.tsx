@@ -212,9 +212,9 @@ export const ChurchOutputRenderer: React.FC = () => {
         </div>
       )}
 
-      {/* Layer 1: Custom Church Lower Thirds, Logo & Badge (separate styling, live synced details) */}
+      {/* Layer 2: Custom Church Lower Thirds, Logo & Badge (always ABOVE Bible, Hymnal & Presentation) */}
       {churchStyle.showElements !== false && overlayElements.length > 0 && (
-        <div className="fixed inset-0 z-10 pointer-events-none">
+        <div className="fixed inset-0 z-20 pointer-events-none">
           <BroadcastStage
             elements={overlayElements}
             resolution={outputState.resolution}
@@ -225,10 +225,10 @@ export const ChurchOutputRenderer: React.FC = () => {
         </div>
       )}
 
-      {/* Layer 2: Bible (FULLSCREEN Sanctuary View with readable dark backdrop) */}
+      {/* Layer 1: Bible (FULLSCREEN Sanctuary View with readable dark backdrop, BELOW logo/lower-thirds/badge) */}
       {showBible && (
         <div
-          className="fixed inset-0 z-20 flex flex-col items-center justify-center px-24 py-16 text-center pointer-events-none"
+          className="fixed inset-0 z-10 flex flex-col items-center justify-center px-24 py-16 text-center pointer-events-none"
           style={{
             background: `rgba(6, 10, 20, ${bibleBackdropOp})`,
           }}
@@ -265,10 +265,10 @@ export const ChurchOutputRenderer: React.FC = () => {
         </div>
       )}
 
-      {/* Layer 2: Hymnal Lyrics (FULLSCREEN Sanctuary View) */}
+      {/* Layer 1: Hymnal Lyrics (FULLSCREEN Sanctuary View, BELOW logo/lower-thirds/badge) */}
       {showHymnal && hymnal && (
         <div
-          className="fixed inset-0 z-20 flex flex-col items-center justify-center px-24 py-16 text-center pointer-events-none"
+          className="fixed inset-0 z-10 flex flex-col items-center justify-center px-24 py-16 text-center pointer-events-none"
           style={{
             background: `rgba(6, 10, 20, ${bibleBackdropOp})`,
           }}

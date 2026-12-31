@@ -542,7 +542,7 @@ export const ChurchEditor: React.FC = () => {
 
             {/* Optional Bible / Hymnal overlay preview */}
             {showSampleBible && (
-              <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center px-20 text-center">
+              <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center px-20 text-center">
                 <div
                   className="font-bold whitespace-pre-line leading-tight"
                   style={{
@@ -566,7 +566,7 @@ export const ChurchEditor: React.FC = () => {
             )}
 
             {showSampleHymnal && (
-              <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center px-20 text-center">
+              <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center px-20 text-center">
                 <div
                   className="font-bold whitespace-pre-line leading-snug"
                   style={{

@@ -44,7 +44,12 @@ export const DirectCaptureControls: React.FC<{ frameId: string; compact?: boolea
     setErr(null);
     setCursorNote(null);
     try {
-      await startDisplayCapture(frameId, includeCursor);
+      const { cursorHonored } = await startDisplayCapture(frameId, includeCursor);
+      if (!includeCursor && !cursorHonored) {
+        setCursorNote(
+          'Your browser still captures the OS cursor in Window/Screen mode. For a cursor-free window on Windows, use OBS Studio → Window Capture → uncheck "Capture Cursor".'
+        );
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Window capture cancelled or blocked.');
     }
@@ -116,7 +121,7 @@ export const DirectCaptureControls: React.FC<{ frameId: string; compact?: boolea
         />
         <span>Capture Mouse Cursor</span>
       </label>
-      {cursorNote && <div className="text-[10px] text-slate-400 px-1">{cursorNote}</div>}
+      {cursorNote && <div className="text-[10px] text-amber-300/90 bg-amber-950/30 border border-amber-500/30 rounded px-2 py-1 leading-snug">{cursorNote}</div>}
 
       {devices.length > 0 && (
         <select

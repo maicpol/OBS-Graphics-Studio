@@ -145,7 +145,7 @@ function attachStream(frameId: string, stream: MediaStream): void {
 export async function startDisplayCapture(
   frameId: string,
   includeCursor = true
-): Promise<MediaStream> {
+): Promise<{ stream: MediaStream; cursorHonored: boolean }> {
   if (!navigator.mediaDevices?.getDisplayMedia) {
     throw new Error('Screen/Window Capture requires localhost or HTTPS in a modern browser.');
   }
@@ -156,8 +156,11 @@ export async function startDisplayCapture(
     } as MediaTrackConstraints,
     audio: false,
   });
+  const track = stream.getVideoTracks()[0];
+  const settings = track?.getSettings?.() as (MediaTrackSettings & { cursor?: string }) | undefined;
+  const cursorHonored = includeCursor ? true : settings?.cursor === 'never';
   attachStream(frameId, stream);
-  return stream;
+  return { stream, cursorHonored };
 }
 
 export async function updateDisplayCursor(

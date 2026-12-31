@@ -536,7 +536,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
               >
                 <div className="w-full" style={{ transform: `skewX(${-skew}deg)` }}>
                   <span
-                    className="inline-block truncate w-full"
+                    className="inline-block whitespace-nowrap overflow-hidden text-ellipsis w-full py-1"
                     style={{
                       color: textCol === '#ffffff' ? '#0f172a' : textCol,
                       fontFamily: titleFont,
@@ -606,7 +606,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
             style={cineStyle(lifecycle, 'ogsCineSlideInL', 'ogsCineSlideOutL', 0, step * 2.6, 0.58, 0.36)}
           >
             <div
-              className="relative w-full h-[88px] flex items-center justify-center px-12 rounded-lg overflow-hidden"
+              className="relative w-full min-h-[88px] py-2 flex items-center justify-center px-12 rounded-lg overflow-hidden"
               style={{
                 background: metallicBg,
                 transform: `skewX(${skew}deg)`,
@@ -649,12 +649,13 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
                   </div>
                 )}
                 <span
-                  className="flex-1 truncate"
+                  className="flex-1 whitespace-nowrap overflow-hidden text-ellipsis py-1"
                   style={{
                     textAlign: effectiveAlign,
                     color: textCol,
                     fontFamily: titleFont,
                     fontSize: `${data.titleFontSize ?? 42}px`,
+                    lineHeight: 1.22,
                     fontWeight: data.titleFontWeight ?? 700,
                     fontStyle: data.titleFontStyle ?? 'normal',
                     textTransform: data.titleTextTransform ?? 'uppercase',
@@ -715,7 +716,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
                   style={cineStyle(lifecycle, 'ogsCineSlideInL', 'ogsCineSlideOutL', step * 3.5, step * 0.4, 0.52, 0.26)}
                 >
                   <div
-                    className="w-full h-full px-7 py-1.5 flex items-center rounded-br-sm overflow-hidden"
+                    className="w-full min-h-[34px] h-full px-7 py-1.5 flex items-center rounded-br-sm overflow-hidden"
                     style={{
                       background: 'linear-gradient(180deg, #ffffff 0%, #e5e7eb 100%)',
                       transform: `skewX(${skew}deg)`,
@@ -723,11 +724,12 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
                     }}
                   >
                     <span
-                      className="truncate w-full font-medium"
+                      className="w-full font-medium whitespace-nowrap overflow-hidden text-ellipsis py-0.5"
                       style={{
                         transform: `skewX(${-skew}deg)`,
                         color: '#0f172a',
                         fontSize: `${data.subtitleFontSize ?? 20}px`,
+                        lineHeight: 1.3,
                         fontWeight: data.subtitleFontWeight ?? 600,
                         fontStyle: data.subtitleFontStyle ?? 'normal',
                         fontFamily: subtitleFont,
@@ -854,7 +856,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
           </div>
         )}
         <div
-          className="leading-tight truncate"
+          className="leading-[1.2] whitespace-nowrap overflow-hidden text-ellipsis py-0.5"
           style={{
             fontSize: `${data.titleFontSize ?? 42}px`,
             fontWeight: data.titleFontWeight ?? 700,
@@ -869,7 +871,7 @@ const LowerThirdContent: React.FC<{ data: LowerThirdData; lifecycle: AnimationLi
           {data.mainTitle || data.speakerName || 'Title'}
         </div>
         <div
-          className="mt-1 truncate"
+          className="mt-1 leading-[1.3] whitespace-nowrap overflow-hidden text-ellipsis py-0.5"
           style={{
             fontSize: `${data.subtitleFontSize ?? 23}px`,
             fontWeight: data.subtitleFontWeight ?? 500,

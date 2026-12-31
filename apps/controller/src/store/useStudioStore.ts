@@ -28,6 +28,8 @@ export type StudioSection =
   | 'animation'
   | 'live'
   | 'hymnal'
+  | 'bible'
+  | 'church'
   | 'media'
   | 'obs'
   | 'settings';

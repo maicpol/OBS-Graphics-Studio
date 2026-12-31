@@ -16,6 +16,7 @@ import { SettingsPanel } from './components/settings/SettingsPanel';
 import { AnimationStudio } from './components/animation/AnimationStudio';
 import { HymnalPanel } from './components/hymnal/HymnalPanel';
 import { BiblePanel } from './components/bible/BiblePanel';
+import { ChurchEditor } from './components/church/ChurchEditor';
 
 export const App: React.FC = () => {
   const init = useStudioStore((s) => s.init);
@@ -92,6 +93,7 @@ export const App: React.FC = () => {
               {activeSection === 'live' && <LiveController />}
               {activeSection === 'hymnal' && <HymnalPanel />}
               {activeSection === 'bible' && <BiblePanel />}
+              {activeSection === 'church' && <ChurchEditor />}
               {activeSection === 'media' && <MediaLibrary />}
               {activeSection === 'obs' && <ObsPanel />}
               {activeSection === 'settings' && <SettingsPanel />}

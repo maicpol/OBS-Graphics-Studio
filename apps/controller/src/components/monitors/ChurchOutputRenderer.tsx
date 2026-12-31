@@ -97,8 +97,6 @@ export const ChurchOutputRenderer: React.FC = () => {
     };
   }, []);
 
-  const resW = outputState.resolution?.width ?? 1920;
-  const resH = outputState.resolution?.height ?? 1080;
   const mainEls = outputState.elements ?? [];
   const mainActive = outputState.activeStates ?? {};
 
@@ -108,19 +106,25 @@ export const ChurchOutputRenderer: React.FC = () => {
   );
   const presentationElements: GraphicElement[] = mainPresentations.map((el) => ({
     ...el,
-    // Force fullscreen on Church View
+    // Force fullscreen on Church View using BroadcastStage's 1920x1080 reference canvas
     x: 0,
     y: 0,
-    width: resW,
-    height: resH,
+    width: 1920,
+    height: 1080,
     rotation: 0,
+    scaleX: 1,
+    scaleY: 1,
     opacity: 1,
-    style: { ...el.style, borderRadius: 0, borderWidth: 0 },
+    style: { ...el.style, opacity: 1, borderRadius: 0, borderWidth: 0 },
   }));
   const presentationActiveStates: OutputState['activeStates'] = Object.fromEntries(
     mainPresentations.map((el) => [
       el.id,
-      mainActive[el.id] ?? { target: el.visible ? 'VISIBLE' : 'HIDDEN', seq: 1, updatedAt: Date.now() },
+      {
+        target: mainActive[el.id]?.target ?? (el.visible !== false ? 'VISIBLE' : 'HIDDEN'),
+        seq: mainActive[el.id]?.seq ?? 1,
+        updatedAt: Date.now(),
+      },
     ])
   );
 

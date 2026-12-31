@@ -280,6 +280,12 @@ const ObsFramePreview: React.FC<{
       await pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
     };
 
+    const onConnect = () => requestStream();
+    const retryTimer = window.setInterval(() => {
+      if (!pc || pc.connectionState === 'failed' || pc.connectionState === 'closed' || pc.connectionState === 'disconnected') requestStream();
+    }, 2000);
+
+    socket.on('connect', onConnect);
     socket.on('capture:available', onAvailable);
     socket.on('capture:activeList', onActiveList);
     socket.on('capture:stopped', onStopped);
@@ -288,6 +294,8 @@ const ObsFramePreview: React.FC<{
     requestStream();
 
     return () => {
+      window.clearInterval(retryTimer);
+      socket.off('connect', onConnect);
       socket.off('capture:available', onAvailable);
       socket.off('capture:activeList', onActiveList);
       socket.off('capture:stopped', onStopped);
@@ -1162,7 +1170,7 @@ const StageItem: React.FC<StageItemProps> = ({
             style={{
               backgroundColor: mode === 'output' ? 'transparent' : st.fill,
               borderRadius: `${st.borderRadius}px`,
-              border: `${Math.max(2, st.borderWidth)}px solid ${st.borderColor}`,
+              border: mode === 'output' ? (st.borderWidth ? `${st.borderWidth}px solid ${st.borderColor}` : 'none') : `${Math.max(2, st.borderWidth)}px solid ${st.borderColor}`,
               boxShadow: boxShadow || undefined,
             }}
           >

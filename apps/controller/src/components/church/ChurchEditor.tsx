@@ -292,8 +292,10 @@ export const ChurchEditor: React.FC = () => {
       (srcId ? mainEls.find((m) => m.id === srcId) : undefined) ??
       mainEls.find((m) => m.type === ch.type && m.name === ch.name);
     if (!match) return ch;
+    const isCaptureFrame = ch.type === 'presentation_frame' || ch.type === 'slideshow_frame';
     return {
       ...ch,
+      ...(isCaptureFrame ? { id: match.id } : {}),
       text: match.text ?? ch.text,
       src: match.src ?? ch.src,
       svgContent: match.svgContent ?? ch.svgContent,

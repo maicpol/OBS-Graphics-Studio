@@ -164,8 +164,8 @@ export const ChurchOutputRenderer: React.FC = () => {
                 ...ch.lowerThird,
                 title: match.lowerThird.title,
                 subtitle: match.lowerThird.subtitle,
-                channelLabel: match.lowerThird.channelLabel ?? ch.lowerThird.channelLabel,
-                liveBadgeText: match.lowerThird.liveBadgeText ?? ch.lowerThird.liveBadgeText,
+                channelLabel: ch.lowerThird.channelLabel ?? match.lowerThird.channelLabel,
+                liveBadgeText: ch.lowerThird.liveBadgeText ?? match.lowerThird.liveBadgeText,
               }
             : ch.lowerThird,
       };

@@ -303,8 +303,8 @@ export const ChurchEditor: React.FC = () => {
               ...ch.lowerThird,
               title: match.lowerThird.title,
               subtitle: match.lowerThird.subtitle,
-              channelLabel: match.lowerThird.channelLabel ?? ch.lowerThird.channelLabel,
-              liveBadgeText: match.lowerThird.liveBadgeText ?? ch.lowerThird.liveBadgeText,
+              channelLabel: ch.lowerThird.channelLabel ?? match.lowerThird.channelLabel,
+              liveBadgeText: ch.lowerThird.liveBadgeText ?? match.lowerThird.liveBadgeText,
             }
           : ch.lowerThird,
     };
@@ -750,17 +750,62 @@ export const ChurchEditor: React.FC = () => {
                       <option value="accent-bar">Accent Bar</option>
                     </select>
                   </label>
-                  <label className="block text-slate-400">
-                    Slant / Skew Angle ({selected.lowerThird.skewAngle ?? -16}°)
-                    <input
-                      type="range"
-                      min={-36}
-                      max={0}
-                      value={selected.lowerThird.skewAngle ?? -16}
-                      onChange={(e) => updateSelectedLT({ skewAngle: Number(e.target.value) })}
-                      className="w-full accent-emerald-500"
-                    />
-                  </label>
+                  <div className="bg-[#0d1320] border border-[#1f2b42] rounded-lg p-2.5 space-y-2">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                      TV Broadcast Controls
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-200">
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selected.lowerThird.showLiveBadge)}
+                          onChange={(e) => updateSelectedLT({ showLiveBadge: e.target.checked })}
+                          className="accent-cyan-500 w-3.5 h-3.5"
+                        />
+                        LIVE Badge
+                      </label>
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selected.lowerThird.showClock)}
+                          onChange={(e) => updateSelectedLT({ showClock: e.target.checked })}
+                          className="accent-cyan-500 w-3.5 h-3.5"
+                        />
+                        Live Clock
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="block text-slate-400">
+                        Badge Text
+                        <input
+                          value={selected.lowerThird.liveBadgeText ?? 'LIVE'}
+                          onChange={(e) => updateSelectedLT({ liveBadgeText: e.target.value })}
+                          placeholder="LIVE"
+                          className="w-full mt-0.5 bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-white text-[11px]"
+                        />
+                      </label>
+                      <label className="block text-slate-400">
+                        Channel Label
+                        <input
+                          value={selected.lowerThird.channelLabel ?? 'CHANNEL'}
+                          onChange={(e) => updateSelectedLT({ channelLabel: e.target.value })}
+                          placeholder="CHANNEL"
+                          className="w-full mt-0.5 bg-[#161e2e] border border-[#283652] rounded px-2 py-1 text-white text-[11px]"
+                        />
+                      </label>
+                    </div>
+                    <label className="block text-slate-400">
+                      Slant Angle ({selected.lowerThird.skewAngle ?? -24}°)
+                      <input
+                        type="range"
+                        min={-36}
+                        max={0}
+                        value={selected.lowerThird.skewAngle ?? -24}
+                        onChange={(e) => updateSelectedLT({ skewAngle: Number(e.target.value) })}
+                        className="w-full accent-cyan-500"
+                      />
+                    </label>
+                  </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     <label className="flex flex-col text-slate-400">Primary BG<input type="color" value={selected.lowerThird.primaryColor} onChange={(e) => updateSelectedLT({ primaryColor: e.target.value })} className="w-full h-6 rounded border border-[#283652]" /></label>
                     <label className="flex flex-col text-slate-400">Secondary BG<input type="color" value={selected.lowerThird.secondaryColor ?? '#1e293b'} onChange={(e) => updateSelectedLT({ secondaryColor: e.target.value })} className="w-full h-6 rounded border border-[#283652]" /></label>

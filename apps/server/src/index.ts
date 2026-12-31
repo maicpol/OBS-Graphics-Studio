@@ -44,6 +44,29 @@ const hymnalService = new HymnalService((hymnalState) => {
     style: hymnalState.style,
   });
 }, savedHymnal as any);
+
+const DEFAULT_CHURCH_STYLE = {
+  backgroundColor: '#090e1a',
+  backgroundGradientEnd: '#04060c',
+  showElements: true,
+  presentationFullscreen: true,
+  elementsScale: 1.0,
+  elementsOffsetY: 0,
+  elementsTheme: 'sanctuary_gold',
+  bibleFontSize: 72,
+  bibleTextColor: '#ffffff',
+  bibleAccentColor: '#facc15',
+  bibleShowQuotes: true,
+  hymnalFontSize: 78,
+  hymnalTextColor: '#ffffff',
+  hymnalAccentColor: '#facc15',
+  hymnalShowTitle: true,
+};
+let churchStyle: Record<string, unknown> = {
+  ...DEFAULT_CHURCH_STYLE,
+  ...(db.getKv<Record<string, unknown>>('church_style') ?? {}),
+};
+
 const savedBible = db.getKv<Record<string, unknown>>('bible_config') ?? undefined;
 const bibleService = new BibleService((bibleState) => {
   io.emit('bible:sync', bibleState);
@@ -209,7 +232,7 @@ io.on('connection', (socket) => {
 
   socket.emit('obs:status', obsClient.getStatus());
   socket.emit('hymnal:sync', hymnalService.getState());
-  socket.emit('bible:sync', bibleService.getState());
+  socket.emit('church:sync', churchStyle);
   // Inform newly connected /output or controller of currently live direct capture streams
   socket.emit('capture:activeList', Array.from(activeCaptureFrames.keys()));
 
@@ -270,18 +293,7 @@ io.on('connection', (socket) => {
 
   socket.on('hymnal:control', (payload: { action: string; [key: string]: unknown }) => {
     const { action, ...rest } = payload;
-    const nextHymn = hymnalService.control(action, rest);
-    if (nextHymn.displayEnabled && bibleService.getState().displayEnabled) {
-      bibleService.control('hide');
-    }
-  });
-
-  socket.on('bible:control', (payload: { action: string; [key: string]: unknown }) => {
-    const { action, ...rest } = payload;
-    const nextBible = bibleService.control(action, rest);
-    if (nextBible.displayEnabled && hymnalService.getState().displayEnabled) {
-      hymnalService.control('setDisplay', { enabled: false });
-    }
+    hymnalService.control(action, rest);
   });
 
   socket.on('output:requestSync', () => {
@@ -756,6 +768,22 @@ app.post('/api/obs/browser-source', async (req, res) => {
 });
 
 // Hymnal / Live Lyrics Integration (D:\liveStream\OBS_Hymnal)
+app.get('/api/church/state', (_req, res) => {
+  res.json(churchStyle);
+});
+
+app.post('/api/church/control', (req, res) => {
+  const { action, style } = req.body as { action?: string; style?: Record<string, unknown> };
+  if (action === 'reset') {
+    churchStyle = { ...DEFAULT_CHURCH_STYLE };
+  } else if (style) {
+    churchStyle = { ...churchStyle, ...style };
+  }
+  db.setKv('church_style', churchStyle);
+  io.emit('church:sync', churchStyle);
+  res.json(churchStyle);
+});
+
 app.get('/api/bible/state', (_req, res) => {
   res.json(bibleService.getState());
 });

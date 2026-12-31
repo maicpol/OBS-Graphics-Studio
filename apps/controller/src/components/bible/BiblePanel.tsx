@@ -129,6 +129,8 @@ export const BiblePanel: React.FC = () => {
   const [highlightIdx, setHighlightIdx] = useState(0);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedChurchUrl, setCopiedChurchUrl] = useState(false);
+  const [churchStyle, setChurchStyle] = useState<any>(null);
+  const [showChurchCfg, setShowChurchCfg] = useState(false);
   const previewBoxRef = React.useRef<HTMLDivElement | null>(null);
   const [dragInfo, setDragInfo] = useState<{
     mode: 'move' | 'resize-w';
@@ -143,7 +145,11 @@ export const BiblePanel: React.FC = () => {
   useEffect(() => {
     const socket = getStudioSocket();
     const onSync = (next: BibleState) => setState(next);
+    const onChurch = (cs: any) => setChurchStyle(cs);
     socket.on('bible:sync', onSync);
+    socket.on('church:sync', onChurch);
+
+    fetch('/api/church/state').then((r) => (r.ok ? r.json() : null)).then((d) => d && setChurchStyle(d)).catch(() => {});
 
     fetch('/api/bible/state')
       .then((r) => (r.ok ? r.json() : null))
@@ -158,6 +164,7 @@ export const BiblePanel: React.FC = () => {
 
     return () => {
       socket.off('bible:sync', onSync);
+      socket.off('church:sync', onChurch);
     };
   }, []);
 
@@ -815,6 +822,63 @@ export const BiblePanel: React.FC = () => {
               {copiedChurchUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowChurchCfg((v) => !v)}
+            className="w-full py-1 rounded bg-emerald-900/40 hover:bg-emerald-800/50 border border-emerald-700/50 text-emerald-300 text-[10px] font-bold"
+          >
+            {showChurchCfg ? 'Hide Church View Styling ▲' : 'Customize Church View Styling ▼'}
+          </button>
+          {showChurchCfg && churchStyle && (
+            <div className="pt-1.5 space-y-1.5 border-t border-[#1f2b42] text-[10px]">
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                  <input type="checkbox" checked={churchStyle.showElements !== false} onChange={(e) => getStudioSocket().emit('church:control', { action: 'setStyle', style: { showElements: e.target.checked } })} className="accent-emerald-500" />
+                  Show All Elements
+                </label>
+                <label className="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                  <input type="checkbox" checked={churchStyle.presentationFullscreen !== false} onChange={(e) => getStudioSocket().emit('church:control', { action: 'setStyle', style: { presentationFullscreen: e.target.checked } })} className="accent-emerald-500" />
+                  Fullscreen Slides
+                </label>
+              </div>
+              <select
+                value={churchStyle.elementsTheme ?? 'sanctuary_gold'}
+                onChange={(e) => getStudioSocket().emit('church:control', { action: 'setStyle', style: { elementsTheme: e.target.value } })}
+                className="w-full bg-[#161e2e] border border-[#283652] rounded px-1.5 py-1 text-[10px] text-white"
+              >
+                <option value="sanctuary_gold">Lower Thirds: Sanctuary Gold</option>
+                <option value="high_contrast_white">Lower Thirds: High-Contrast White</option>
+                <option value="dark_minimal">Lower Thirds: Dark Minimal</option>
+                <option value="none">Lower Thirds: Match Livestream</option>
+              </select>
+              <div className="grid grid-cols-2 gap-1.5">
+                <label className="block">
+                  <div className="flex justify-between text-slate-400"><span>Scale</span><span className="text-white font-mono">{Number(churchStyle.elementsScale ?? 1).toFixed(2)}x</span></div>
+                  <input type="range" min={0.5} max={1.4} step={0.05} value={churchStyle.elementsScale ?? 1} onChange={(e) => getStudioSocket().emit('church:control', { action: 'setStyle', style: { elementsScale: Number(e.target.value) } })} className="w-full accent-emerald-500" />
+                </label>
+                <label className="block">
+                  <div className="flex justify-between text-slate-400"><span>Y Shift</span><span className="text-white font-mono">{churchStyle.elementsOffsetY ?? 0}px</span></div>
+                  <input type="range" min={-200} max={200} step={10} value={churchStyle.elementsOffsetY ?? 0} onChange={(e) => getStudioSocket().emit('church:control', { action: 'setStyle', style: { elementsOffsetY: Number(e.target.value) } })} className="w-full accent-emerald-500" />
+                </label>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <label className="block">
+                  <div className="flex justify-between text-slate-400"><span>Bible Size</span><span className="text-white font-mono">{churchStyle.bibleFontSize ?? 72}px</span></div>
+                  <input type="range" min={32} max={120} value={churchStyle.bibleFontSize ?? 72} onChange={(e) => getStudioSocket().emit('church:control', { action: 'setStyle', style: { bibleFontSize: Number(e.target.value) } })} className="w-full accent-emerald-500" />
+                </label>
+                <label className="block">
+                  <div className="flex justify-between text-slate-400"><span>Lyrics Size</span><span className="text-white font-mono">{churchStyle.hymnalFontSize ?? 78}px</span></div>
+                  <input type="range" min={32} max={120} value={churchStyle.hymnalFontSize ?? 78} onChange={(e) => getStudioSocket().emit('church:control', { action: 'setStyle', style: { hymnalFontSize: Number(e.target.value) } })} className="w-full accent-emerald-500" />
+                </label>
+              </div>
+              <div className="grid grid-cols-4 gap-1 text-[9px] text-slate-400">
+                <label className="flex flex-col gap-0.5">BG<input type="color" value={churchStyle.backgroundColor ?? '#090e1a'} onChange={(e) => getStudioSocket().emit('church:control', { action: 'setStyle', style: { backgroundColor: e.target.value } })} className="w-full h-5 rounded border border-[#283652]" /></label>
+                <label className="flex flex-col gap-0.5">Bible<input type="color" value={churchStyle.bibleTextColor ?? '#ffffff'} onChange={(e) => getStudioSocket().emit('church:control', { action: 'setStyle', style: { bibleTextColor: e.target.value } })} className="w-full h-5 rounded border border-[#283652]" /></label>
+                <label className="flex flex-col gap-0.5">Ref<input type="color" value={churchStyle.bibleAccentColor ?? '#facc15'} onChange={(e) => getStudioSocket().emit('church:control', { action: 'setStyle', style: { bibleAccentColor: e.target.value } })} className="w-full h-5 rounded border border-[#283652]" /></label>
+                <label className="flex flex-col gap-0.5">Lyrics<input type="color" value={churchStyle.hymnalTextColor ?? '#ffffff'} onChange={(e) => getStudioSocket().emit('church:control', { action: 'setStyle', style: { hymnalTextColor: e.target.value } })} className="w-full h-5 rounded border border-[#283652]" /></label>
+              </div>
+            </div>
+          )}
           <label className="flex items-center gap-2 cursor-pointer text-[10px] text-slate-300 pt-0.5">
             <input
               type="checkbox"

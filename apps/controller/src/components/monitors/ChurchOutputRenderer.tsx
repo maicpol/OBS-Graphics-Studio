@@ -8,16 +8,33 @@ import {
 import { getStudioSocket } from '../../lib/socket';
 import { BroadcastStage } from './BroadcastStage';
 
+const DEFAULT_CHURCH_STYLE = {
+  backgroundColor: '#090e1a',
+  backgroundGradientEnd: '#04060c',
+  showElements: true,
+  presentationFullscreen: true,
+  elementsScale: 1.0,
+  elementsOffsetY: 0,
+  elementsTheme: 'sanctuary_gold' as 'none' | 'sanctuary_gold' | 'high_contrast_white' | 'dark_minimal',
+  bibleFontSize: 72,
+  bibleTextColor: '#ffffff',
+  bibleAccentColor: '#facc15',
+  bibleShowQuotes: true,
+  hymnalFontSize: 78,
+  hymnalTextColor: '#ffffff',
+  hymnalAccentColor: '#facc15',
+  hymnalShowTitle: true,
+};
+
 /**
  * Dedicated In-Church Fullscreen Projection Route (/church-output).
- * Built for sanctuary projectors, LED walls, and TVs:
- * - Solid dark cinema background (no transparency, easy on eyes in sanctuary).
- * - Displays active Presentation / Slideshow Frames (from the editor).
- * - Displays live Bible Verse OR Hymnal Lyrics cleanly on top with adaptive sizing.
+ * Shows EVERYTHING live (Presentation frame, Lower Thirds, Logos, Badges, Bible, Hymnal)
+ * with its OWN independent styling profile separate from the main livestream (/output).
  */
 export const ChurchOutputRenderer: React.FC = () => {
   const [bible, setBible] = useState<any>(null);
   const [hymnal, setHymnal] = useState<HymnalState | null>(null);
+  const [churchStyle, setChurchStyle] = useState<any>(DEFAULT_CHURCH_STYLE);
   const [outputState, setOutputState] = useState<OutputState>({
     resolution: DEFAULT_SETTINGS.resolution,
     elements: [],
@@ -33,39 +50,41 @@ export const ChurchOutputRenderer: React.FC = () => {
     const socket = getStudioSocket();
     const onBible = (next: any) => setBible(next);
     const onHymnal = (next: HymnalState) => setHymnal(next);
+    const onChurch = (next: any) => {
+      if (next) setChurchStyle({ ...DEFAULT_CHURCH_STYLE, ...next });
+    };
     const onBroadcast = (msg: BroadcastSyncMessage) => {
       if (msg.state) setOutputState(msg.state);
     };
+
     socket.on('bible:sync', onBible);
     socket.on('hymnal:sync', onHymnal);
+    socket.on('church:sync', onChurch);
     socket.on('broadcast:sync', onBroadcast);
     socket.on('connect', () => socket.emit('output:requestSync'));
     socket.emit('output:requestSync');
 
+    fetch('/api/church/state')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setChurchStyle({ ...DEFAULT_CHURCH_STYLE, ...d }))
+      .catch(() => {});
     fetch('/api/bible/state')
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data) setBible(data);
-      })
+      .then((d) => d && setBible(d))
       .catch(() => {});
-
     fetch('/api/hymnal/state')
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data) setHymnal(data as HymnalState);
-      })
+      .then((d) => d && setHymnal(d as HymnalState))
       .catch(() => {});
-
     fetch('/api/output/state')
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data) setOutputState(data as OutputState);
-      })
+      .then((d) => d && setOutputState(d as OutputState))
       .catch(() => {});
 
     return () => {
       socket.off('bible:sync', onBible);
       socket.off('hymnal:sync', onHymnal);
+      socket.off('church:sync', onChurch);
       socket.off('broadcast:sync', onBroadcast);
       document.documentElement.classList.remove('ogs-output-mode');
       document.body.classList.remove('ogs-output-mode');
@@ -74,63 +93,86 @@ export const ChurchOutputRenderer: React.FC = () => {
 
   const resW = outputState.resolution?.width ?? 1920;
   const resH = outputState.resolution?.height ?? 1080;
+
   const presentationElements = outputState.elements
     .filter((el) => el.type === 'presentation_frame' || el.type === 'slideshow_frame')
-    .map((el) => ({
-      ...el,
-      x: 0,
-      y: 0,
-      width: resW,
-      height: resH,
-      rotation: 0,
-      opacity: 1,
-      style: {
-        ...el.style,
-        borderRadius: 0,
-        borderWidth: 0,
-      },
-    }));
+    .map((el) =>
+      churchStyle.presentationFullscreen !== false
+        ? {
+            ...el,
+            x: 0,
+            y: 0,
+            width: resW,
+            height: resH,
+            rotation: 0,
+            opacity: 1,
+            style: { ...el.style, borderRadius: 0, borderWidth: 0 },
+          }
+        : el
+    );
+
+  // All non-presentation elements (lower thirds, logos, badges, shapes, text) restyled independently for church view
+  const otherElements =
+    churchStyle.showElements !== false
+      ? outputState.elements
+          .filter((el) => el.type !== 'presentation_frame' && el.type !== 'slideshow_frame')
+          .map((el) => {
+            if (churchStyle.elementsTheme === 'sanctuary_gold' && el.type === 'lower_third' && el.lowerThird) {
+              return {
+                ...el,
+                lowerThird: {
+                  ...el.lowerThird,
+                  primaryColor: '#0f172a',
+                  secondaryColor: '#1e293b',
+                  accentColor: '#facc15',
+                  textColor: '#ffffff',
+                },
+              };
+            }
+            if (churchStyle.elementsTheme === 'high_contrast_white' && el.type === 'lower_third' && el.lowerThird) {
+              return {
+                ...el,
+                lowerThird: {
+                  ...el.lowerThird,
+                  primaryColor: '#ffffff',
+                  secondaryColor: '#f1f5f9',
+                  accentColor: '#1d4ed8',
+                  textColor: '#0f172a',
+                },
+              };
+            }
+            if (churchStyle.elementsTheme === 'dark_minimal' && el.type === 'lower_third' && el.lowerThird) {
+              return {
+                ...el,
+                lowerThird: {
+                  ...el.lowerThird,
+                  primaryColor: '#000000',
+                  secondaryColor: '#111827',
+                  accentColor: '#e5e7eb',
+                  textColor: '#ffffff',
+                },
+              };
+            }
+            return el;
+          })
+      : [];
 
   const showBible = Boolean(bible?.displayEnabled && bible?.activeText?.trim());
   const showHymnal = Boolean(
     !showBible && hymnal?.powerEnabled && hymnal?.displayEnabled && hymnal?.activeText?.trim()
   );
 
-  const calcFontSize = (text: string, isBible: boolean): number => {
-    const len = text.length;
-    if (isBible) {
-      if (len < 70) return 92;
-      if (len < 130) return 76;
-      if (len < 220) return 62;
-      if (len < 340) return 50;
-      if (len < 520) return 42;
-      return 34;
-    }
-    if (len < 60) return 98;
-    if (len < 120) return 82;
-    if (len < 200) return 68;
-    return 54;
-  };
+  const scale = Number(churchStyle.elementsScale ?? 1);
+  const offsetY = Number(churchStyle.elementsOffsetY ?? 0);
 
   return (
     <div
       className="fixed inset-0 w-screen h-screen overflow-hidden select-none flex flex-col items-center justify-center px-20 py-16 text-center"
       style={{
-        background:
-          'radial-gradient(circle at 50% 42%, #131d33 0%, #090e1a 60%, #04060c 100%)',
+        background: `radial-gradient(circle at 50% 42%, ${churchStyle.backgroundColor ?? '#090e1a'} 0%, ${churchStyle.backgroundGradientEnd ?? '#04060c'} 100%)`,
       }}
     >
-      {/* Subtle ambient sanctuary glow */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(ellipse 65% 45% at 50% 50%, rgba(250, 204, 21, 0.06) 0%, transparent 70%)',
-        }}
-      />
-
-      {/* Presentation / Slideshow Frames (also shown on In-Church Fullscreen output) */}
+      {/* Layer 0: Presentation / Slideshow Frame (fullscreen by default) */}
       {presentationElements.length > 0 && (
         <div className="fixed inset-0 z-0 pointer-events-none">
           <BroadcastStage
@@ -143,34 +185,49 @@ export const ChurchOutputRenderer: React.FC = () => {
         </div>
       )}
 
-      {showBible && (
+      {/* Layer 1: All Broadcast Elements (lower thirds, logos, badges) with separate Church styling */}
+      {otherElements.length > 0 && (
         <div
-          className="relative z-20 max-w-[1680px] w-full flex flex-col items-center justify-center"
+          className="fixed inset-0 z-10 pointer-events-none origin-bottom"
           style={{
-            willChange: 'transform, opacity',
-            transition: 'opacity 280ms cubic-bezier(0.16, 1, 0.3, 1)',
+            transform: `translate3d(0, ${offsetY}px, 0) scale(${scale})`,
           }}
         >
+          <BroadcastStage
+            elements={otherElements}
+            resolution={outputState.resolution}
+            activeStates={outputState.activeStates}
+            mode="output"
+            transparent
+          />
+        </div>
+      )}
+
+      {/* Layer 2: Bible Verse with separate Church View styling */}
+      {showBible && (
+        <div className="relative z-20 max-w-[1680px] w-full flex flex-col items-center justify-center">
           <div
-            className="font-bold text-white whitespace-pre-line leading-tight tracking-tight"
+            className="font-bold whitespace-pre-line leading-tight tracking-tight"
             style={{
-              fontSize: `${calcFontSize(bible.activeText, true)}px`,
+              fontSize: `${churchStyle.bibleFontSize ?? 72}px`,
+              color: churchStyle.bibleTextColor ?? '#ffffff',
               fontFamily:
                 bible.style?.fontFamily ??
                 '"Oswald", "Barlow Condensed", "Segoe UI", system-ui, sans-serif',
-              textShadow: '0 6px 28px rgba(0, 0, 0, 0.85), 0 2px 10px rgba(0, 0, 0, 0.9)',
+              textShadow: '0 6px 28px rgba(0, 0, 0, 0.88), 0 2px 10px rgba(0, 0, 0, 0.92)',
             }}
           >
-            {bible.style?.showQuotes !== false
+            {churchStyle.bibleShowQuotes !== false
               ? `\u201C${String(bible.activeText).trim()}\u201D`
               : bible.activeText}
           </div>
           {bible.activeReference && (
             <div
-              className="mt-10 uppercase tracking-[0.22em] font-bold text-amber-400"
+              className="mt-8 uppercase tracking-[0.22em] font-bold"
               style={{
-                fontSize: `${Math.max(28, Math.round(calcFontSize(bible.activeText, true) * 0.46))}px`,
-                textShadow: '0 4px 16px rgba(0, 0, 0, 0.85)',
+                fontSize: `${Math.max(24, Math.round((churchStyle.bibleFontSize ?? 72) * 0.44))}px`,
+                color: churchStyle.bibleAccentColor ?? '#facc15',
+                textShadow: '0 4px 16px rgba(0, 0, 0, 0.88)',
               }}
             >
               {bible.activeReference}
@@ -179,29 +236,31 @@ export const ChurchOutputRenderer: React.FC = () => {
         </div>
       )}
 
+      {/* Layer 2: Hymnal Lyrics with separate Church View styling */}
       {showHymnal && hymnal && (
         <div className="relative z-20 max-w-[1720px] w-full flex flex-col items-center justify-center">
-          {hymnal.selectedTitle && (
-            <div className="mb-8 uppercase tracking-[0.25em] font-bold text-amber-400/90 text-3xl" style={{ textShadow: '0 4px 14px rgba(0,0,0,0.85)' }}>
+          {churchStyle.hymnalShowTitle !== false && hymnal.selectedTitle && (
+            <div
+              className="mb-8 uppercase tracking-[0.25em] font-bold text-3xl"
+              style={{
+                color: churchStyle.hymnalAccentColor ?? '#facc15',
+                textShadow: '0 4px 14px rgba(0,0,0,0.88)',
+              }}
+            >
               {hymnal.selectedTitle}
             </div>
           )}
           <div
-            className="font-bold text-white whitespace-pre-line leading-snug"
+            className="font-bold whitespace-pre-line leading-snug"
             style={{
-              fontSize: `${calcFontSize(hymnal.activeText, false)}px`,
+              fontSize: `${churchStyle.hymnalFontSize ?? 78}px`,
+              color: churchStyle.hymnalTextColor ?? '#ffffff',
               fontFamily: hymnal.style?.fontFamily ?? 'Inter, system-ui, sans-serif',
-              textShadow: '0 6px 28px rgba(0, 0, 0, 0.85), 0 2px 10px rgba(0, 0, 0, 0.9)',
+              textShadow: '0 6px 28px rgba(0, 0, 0, 0.88), 0 2px 10px rgba(0, 0, 0, 0.92)',
             }}
           >
             {hymnal.activeText}
           </div>
-        </div>
-      )}
-
-      {!showBible && !showHymnal && presentationElements.length === 0 && (
-        <div className="relative z-10 text-slate-500/30 uppercase tracking-[0.35em] text-2xl font-semibold">
-          &nbsp;
         </div>
       )}
     </div>

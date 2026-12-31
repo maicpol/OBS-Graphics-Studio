@@ -7,6 +7,7 @@ import {
   startDisplayCapture,
   stopCapture,
   subscribeDirectCapture,
+  updateDisplayCursor,
 } from '../../lib/directCapture';
 
 export const DirectCaptureControls: React.FC<{ frameId: string; compact?: boolean }> = ({
@@ -16,6 +17,15 @@ export const DirectCaptureControls: React.FC<{ frameId: string; compact?: boolea
   const [capturing, setCapturing] = useState(() => isCapturing(frameId));
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceId, setDeviceId] = useState('');
+  const [includeCursor, setIncludeCursor] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('ogs_capture_cursor');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [cursorNote, setCursorNote] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,10 +42,25 @@ export const DirectCaptureControls: React.FC<{ frameId: string; compact?: boolea
 
   const handleDisplay = async () => {
     setErr(null);
+    setCursorNote(null);
     try {
-      await startDisplayCapture(frameId);
+      await startDisplayCapture(frameId, includeCursor);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Window capture cancelled or blocked.');
+    }
+  };
+
+  const handleToggleCursor = async (next: boolean) => {
+    setIncludeCursor(next);
+    setCursorNote(null);
+    try {
+      window.localStorage.setItem('ogs_capture_cursor', String(next));
+    } catch {}
+    if (capturing) {
+      const applied = await updateDisplayCursor(frameId, next);
+      if (!applied) {
+        setCursorNote('Cursor setting will apply the next time you click Capture Window / Screen.');
+      }
     }
   };
 
@@ -81,6 +106,17 @@ export const DirectCaptureControls: React.FC<{ frameId: string; compact?: boolea
           Capture Video / Camera
         </button>
       </div>
+
+      <label className="flex items-center gap-2 px-1 py-0.5 text-[11px] text-slate-300 cursor-pointer select-none">
+        <input
+          type="checkbox"
+          checked={includeCursor}
+          onChange={(e) => handleToggleCursor(e.target.checked)}
+          className="accent-blue-500 w-3.5 h-3.5 rounded"
+        />
+        <span>Capture Mouse Cursor</span>
+      </label>
+      {cursorNote && <div className="text-[10px] text-slate-400 px-1">{cursorNote}</div>}
 
       {devices.length > 0 && (
         <select

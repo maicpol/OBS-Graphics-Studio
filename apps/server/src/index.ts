@@ -22,6 +22,7 @@ import { createCaptureModule } from './modules/capture.module.js';
 import { createBibleModule } from './modules/bible.module.js';
 import { createHymnalModule } from './modules/hymnal.module.js';
 import { createChurchModule } from './modules/church.module.js';
+import { createNdiModule } from './modules/ndi.module.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.OGS_DATA_DIR ?? path.resolve(__dirname, '../data');
@@ -171,6 +172,7 @@ const io = new SocketIOServer(server, {
 // === Isolated Feature Modules (1 feature per file — updates stay scoped & safe) ===
 const captureModule = createCaptureModule(io);
 const churchModule = createChurchModule(app, io, db);
+createNdiModule(app);
 let bibleModule!: ReturnType<typeof createBibleModule>;
 const hymnalModule = createHymnalModule(app, io, db, () => {
   if (bibleModule?.service.getState().displayEnabled) {

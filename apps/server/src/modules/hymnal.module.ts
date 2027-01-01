@@ -35,7 +35,7 @@ export function createHymnalModule(
   });
 
   app.get('/api/hymnal/files', (_req, res) => {
-    res.json({ files: service.listFiles() });
+    res.json(service.listFiles());
   });
 
   app.get('/api/hymnal/browse-dirs', (req, res) => {

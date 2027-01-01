@@ -66,7 +66,11 @@ export const HymnalPanel: React.FC = () => {
     setLoadingFiles(true);
     try {
       const res = await fetch('/api/hymnal/files');
-      if (res.ok) setFiles((await res.json()) as HymnFileInfo[]);
+      if (res.ok) {
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : Array.isArray(data?.files) ? data.files : [];
+        setFiles(list as HymnFileInfo[]);
+      }
     } finally {
       setLoadingFiles(false);
     }

@@ -29,6 +29,7 @@ import {
 import { getStudioSocket } from '../../lib/socket';
 import { BROADCAST_FONTS } from '../../lib/fonts';
 import { BroadcastStage } from '../monitors/BroadcastStage';
+import { getChurchHymnalText } from '../../lib/churchHymnal';
 
 const DEFAULT_ELEMENT_STYLE: any = {
   fillType: 'solid',
@@ -58,6 +59,8 @@ const DEFAULT_CHURCH_STYLE = {
   hymnalTextColor: '#ffffff',
   hymnalAccentColor: '#facc15',
   hymnalShowTitle: true,
+  hymnalDisplayMode: 'sync',
+  hymnalLinesCount: 4,
 };
 
 function uid(prefix: string): string {
@@ -575,7 +578,7 @@ export const ChurchEditor: React.FC = () => {
                     textShadow: '0 6px 28px rgba(0,0,0,0.88)',
                   }}
                 >
-                  {hymnal?.activeText || 'Amazing grace, how sweet the sound'}
+                  {getChurchHymnalText(hymnal, churchStyle) || 'Amazing grace, how sweet the sound'}
                 </div>
               </div>
             )}
@@ -885,6 +888,42 @@ export const ChurchEditor: React.FC = () => {
             </div>
             <div className="space-y-2 pt-2 border-t border-[#1f2b42]">
               <div className="text-[10px] font-bold uppercase text-blue-400">Lyrics (Church View)</div>
+              <div className="space-y-1">
+                <div className="text-[10px] text-slate-400">Display Mode</div>
+                <div className="grid grid-cols-3 gap-1">
+                  {([
+                    { id: 'sync', label: 'Livestream' },
+                    { id: 'lines', label: 'Lines' },
+                    { id: 'stanza', label: 'Stanza' },
+                  ] as const).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateStyle({ hymnalDisplayMode: opt.id })}
+                      className={`py-1 px-1 rounded text-[9px] font-bold border ${
+                        (churchStyle.hymnalDisplayMode ?? 'sync') === opt.id
+                          ? 'bg-blue-600 border-blue-400 text-white'
+                          : 'bg-[#161e2e] border-[#283652] text-slate-300 hover:bg-[#1e293d]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {(churchStyle.hymnalDisplayMode ?? 'sync') === 'lines' && (
+                <label className="block text-[10px] text-slate-400">
+                  Lines to Show ({churchStyle.hymnalLinesCount ?? 4})
+                  <input
+                    type="range"
+                    min={1}
+                    max={10}
+                    value={churchStyle.hymnalLinesCount ?? 4}
+                    onChange={(e) => updateStyle({ hymnalLinesCount: Number(e.target.value) })}
+                    className="w-full accent-blue-500"
+                  />
+                </label>
+              )}
               <label className="block text-[10px] text-slate-400">
                 Size ({churchStyle.hymnalFontSize ?? 78}px)
                 <input type="range" min={32} max={130} value={churchStyle.hymnalFontSize ?? 78} onChange={(e) => updateStyle({ hymnalFontSize: Number(e.target.value) })} className="w-full accent-blue-500" />

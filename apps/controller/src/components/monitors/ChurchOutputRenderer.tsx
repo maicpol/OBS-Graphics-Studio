@@ -8,6 +8,7 @@ import {
 } from '@ogs/shared';
 import { getStudioSocket } from '../../lib/socket';
 import { BroadcastStage } from './BroadcastStage';
+import { getChurchHymnalText } from '../../lib/churchHymnal';
 
 const DEFAULT_CHURCH_STYLE = {
   backgroundColor: '#090e1a',
@@ -25,6 +26,8 @@ const DEFAULT_CHURCH_STYLE = {
   hymnalTextColor: '#ffffff',
   hymnalAccentColor: '#facc15',
   hymnalShowTitle: true,
+  hymnalDisplayMode: 'sync',
+  hymnalLinesCount: 4,
 };
 
 /**
@@ -291,7 +294,7 @@ export const ChurchOutputRenderer: React.FC = () => {
                 textShadow: '0 6px 28px rgba(0, 0, 0, 0.88)',
               }}
             >
-              {hymnal.activeText}
+              {getChurchHymnalText(hymnal, churchStyle)}
             </div>
           </div>
         </div>
